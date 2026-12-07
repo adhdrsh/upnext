@@ -19,14 +19,21 @@ def main() -> None:
     ap.add_argument("sessions_dir", type=Path)
     ap.add_argument("--k", type=int, default=20)
     ap.add_argument("--max-test-sessions", type=int, default=20_000)
+    ap.add_argument("--max-train-sessions", type=int, help="fit on a random sample of training sessions")
     ap.add_argument("--out", type=Path, default=Path("reports/baselines.json"))
     args = ap.parse_args()
 
     train = load_sessions(args.sessions_dir / "train.parquet")
     test = load_sessions(args.sessions_dir / "test.parquet")
     print(f"train sessions: {len(train):,}   test sessions: {len(test):,}")
+    if args.max_train_sessions and len(train) > args.max_train_sessions:
+        import numpy as np
 
-    raw, results = {}, {}
+        pick = np.random.default_rng(0).choice(len(train), args.max_train_sessions, replace=False)
+        train = [train[i] for i in pick]
+        print(f"fitting on a random sample of {len(train):,} training sessions")
+
+    raw, results = {}, {"_setup": {"train_sessions_used": len(train), "test_sessions": len(test), "k": args.k}}
     for name, cls in BASELINES.items():
         model = cls().fit(train)
         raw[name] = session_scores(model, test, args.k, args.max_test_sessions)

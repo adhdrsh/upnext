@@ -8,15 +8,46 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 
 | Stage | State |
 |---|---|
-| Extract the dump to Parquet | done, tested on synthetic data only |
+| Extract the dump to Parquet | done; format checked against real dump files |
 | Sessions and time-based split | done |
 | Evaluation with bootstrap confidence intervals | done |
 | Baselines: popularity, Markov, session co-occurrence | done |
-| Run on the real dump | **not started** |
+| Run on the real dump | done for the baselines (see below) |
 | GRU4Rec-style model | not started |
 | SASRec-style transformer | not started |
 | Slice analysis (the project's own angle) | not started |
 | API and demo | not started |
+
+## First results on real data
+
+Daily dumps of 22 November to 7 December 2026: 285 million plays from 51,330 users, most of them imported history from earlier years. The experiment uses the 15 days that the dumps cover fully.
+
+| Setting | Value |
+|---|---|
+| Window | 22 Nov to 6 Dec 2026 (UTC), 24.9 million plays after removing duplicates |
+| Plays with a song id | 18.7 million (75%) |
+| Vocabulary | the 100,000 most-played songs in the training period |
+| Sessions | 30-minute gap, 2 to 50 plays; median length 5 |
+| Train | sessions starting before 4 Dec: 573,188 sessions, 5.7 million plays, 43,437 users |
+| Test | sessions starting 4 to 6 Dec: 131,571 sessions; scores use a random 20,000 of them |
+| Repeats | kept; 19% of test targets already appeared earlier in the same session |
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 | 95% interval |
+|---|---|---|---|---|
+| Popularity | 0.019 | 0.018 to 0.021 | 0.006 | 0.006 to 0.007 |
+| Session co-occurrence | 0.297 | 0.292 to 0.302 | 0.131 | 0.128 to 0.134 |
+| Markov (previous song only) | 0.337 | 0.331 to 0.342 | 0.229 | 0.224 to 0.233 |
+
+Markov beats co-occurrence on hit rate by 0.040 (paired interval 0.036 to 0.044).
+
+Limits of these numbers: the vocabulary cap and the song-id requirement keep only about 28% of plays in the window, so they describe popular, well-catalogued music; and the test period is three days.
+
+Reproduce with:
+
+```bash
+.venv/bin/python -m upnext.sessions data/processed/listens data/processed/sessions --since 2026-11-22 --until 2026-12-07 --split-date 2026-12-04
+.venv/bin/python -m upnext.run_baselines data/processed/sessions --k 20
+```
 
 ## Setup
 
@@ -37,11 +68,18 @@ python3 -m venv .venv
 
 ## Run on the real data
 
-1. Find the newest directory ending in `-full` on a mirror listed at <https://listenbrainz.org/data> and download `listenbrainz-listens-dump-*.tar.zst`. Check its size first; it is very large.
-2. Extract a sample. The archive is streamed, so nothing is unpacked to disk. Each `.listens` file holds a group of whole users, so `--max-files` samples users:
+The project uses the daily ("incremental") dumps in Parquet form, about 11 GB for the 15 days the mirror keeps. The full dump is about 246 GB.
+
+1. Download the daily Parquet dumps. Re-running resumes and skips finished files:
 
 ```bash
-.venv/bin/python -m upnext.extract path/to/listenbrainz-listens-dump-XXX-full.tar.zst data/processed/listens --since 2026-06-01 --max-files 20
+bash scripts/download_incremental.sh data/raw/incremental
+```
+
+2. Slim them down to user, time and song id:
+
+```bash
+.venv/bin/python -m upnext.extract_parquet data/raw/incremental data/processed/listens
 ```
 
 3. Build sessions, then score the baselines:
@@ -53,11 +91,25 @@ python3 -m venv .venv
 
 `extract_stats.json` reports how many listens had no recording id, and `session_stats.json` reports what survived filtering. Both numbers belong in the write-up.
 
+## What the real dumps look like
+
+Checked against the dumps of November and December 2026; the official documentation differs on some points.
+
+- **Two formats:** every dump comes as JSON lines (`listenbrainz-listens-dump-*.tar.zst`) and as Parquet (`listenbrainz-spark-dump-*.tar`).
+- **Song ids:** the Parquet form has `recording_mbid`, the id matched by ListenBrainz. In the JSON form only about 1% of listens carry an id, so use Parquet.
+- **Play time:** the JSON dump calls it `timestamp`; the API calls it `listened_at`.
+- **Full JSON dump layout:** `listens/<year>/<month>.listens`, starting in 2002, so recent months are at the end of the archive.
+- **Daily dumps contain old plays:** they hold whatever was submitted that day, including imported listening history from years ago. Choose the train/test cutoff from the distribution of play dates, not from the dump dates.
+
+`upnext.extract` reads the JSON form and is kept for reference; it accepts `-` to read an archive from stdin.
+
 ## Layout
 
 | File | What it does |
 |---|---|
-| `src/upnext/extract.py` | dump (JSON lines) to slim Parquet |
+| `scripts/download_incremental.sh` | downloads the daily Parquet dumps |
+| `src/upnext/extract_parquet.py` | Parquet dumps to slim Parquet (the one to use) |
+| `src/upnext/extract.py` | JSON-lines dumps to slim Parquet |
 | `src/upnext/sessions.py` | sessions, vocabulary, train/test split |
 | `src/upnext/evaluate.py` | hit@K, MRR@K, bootstrap intervals |
 | `src/upnext/baselines.py` | the models a neural net has to beat |

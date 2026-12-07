@@ -28,6 +28,15 @@ def test_parse_listen_handles_missing_and_garbage():
     assert row["user"] == "7" and row["recording_mbid"] is None
 
 
+def test_parse_listen_reads_dump_style_record():
+    # Real dump files use `timestamp` and carry a top-level recording_msid.
+    line = json.dumps({"user_id": 1, "user_name": "u", "timestamp": 1764374400, "recording_msid": "m",
+                       "track_metadata": {"track_name": "T", "artist_name": "A",
+                                          "additional_info": {"recording_mbid": "r"}}}).encode()
+    row = parse_listen(line)
+    assert row["ts"] == 1764374400 and row["recording_mbid"] == "r" and row["recording_msid"] == "m"
+
+
 def _write(tmp_path, listens):
     raw = tmp_path / "raw"
     raw.mkdir()
@@ -68,6 +77,34 @@ def test_extract_time_window(tmp_path):
             fh.write(json.dumps({"user_name": "u", "listened_at": ts, "track_metadata": {}}) + "\n")
     stats = extract(raw, tmp_path / "out", since=15, until=30)
     assert stats["kept"] == 1 and stats["out_of_window"] == 2 and stats["kept_without_mbid"] == 1
+
+
+def test_extract_parquet_archive(tmp_path):
+    import tarfile
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from upnext.extract_parquet import extract_all
+
+    src = tmp_path / "src"
+    src.mkdir()
+    table = pa.table({
+        "listened_at": pa.array([1_000_000_000, 1_700_000_000, 1_700_000_300], pa.timestamp("s")).cast(pa.timestamp("ns")),
+        "user_id": pa.array([7, 7, 8], pa.int64()),
+        "recording_msid": ["m1", "m2", "m3"],
+        "artist_name": ["A", "B", "C"],
+        "recording_name": ["x", "y", "z"],
+        "recording_mbid": ["r1", "r2", None],
+    })
+    pq.write_table(table, src / "0.parquet")
+    with tarfile.open(src / "listenbrainz-spark-dump-1.tar", "w") as tar:
+        tar.add(src / "0.parquet", arcname="dump/0.parquet")
+    total = extract_all(src, tmp_path / "out", since=1_600_000_000)
+    assert total["rows_in"] == 3 and total["kept"] == 2 and total["kept_without_mbid"] == 1
+    out = pd.read_parquet(tmp_path / "out" / "listenbrainz-spark-dump-1.parquet")
+    assert out["user"].tolist() == ["7", "8"] and out["ts"].tolist() == [1_700_000_000, 1_700_000_300]
+    assert out["track"].tolist() == ["y", "z"]
 
 
 def test_metrics_on_a_hand_checked_case():

@@ -1,9 +1,11 @@
 """Turn a ListenBrainz listens dump into a slim Parquet table.
 
+NOTE: prefer `upnext.extract_parquet`. Only about 1% of listens in the JSON
+dump carry a recording id; the Parquet dump has the server-matched id.
+
 The full dump is `listenbrainz-listens-dump-<id>-<date>-full.tar.zst`. Inside,
-`listens/0.listens`, `listens/1.listens`, ... each hold every listen of a
-group of users, one JSON document per line. A user is never split across
-files, so reading the first N files is a clean sample of users.
+`listens/<year>/<month>.listens` hold one JSON document per line, starting in
+2002. A daily (incremental) dump has a single `listens/0.listens`.
 
 Output columns: user, ts (unix seconds), recording_mbid, track, artist.
 
@@ -32,6 +34,7 @@ SCHEMA = pa.schema(
         ("user", pa.string()),
         ("ts", pa.int64()),
         ("recording_mbid", pa.string()),
+        ("recording_msid", pa.string()),
         ("track", pa.string()),
         ("artist", pa.string()),
     ]
@@ -50,7 +53,8 @@ def parse_listen(line: bytes) -> Optional[dict]:
         d = json.loads(line)
     except ValueError:
         return None
-    ts = d.get("listened_at")
+    # The API calls the play time `listened_at`; the dump files call it `timestamp`.
+    ts = d.get("listened_at", d.get("timestamp"))
     user = d.get("user_name")
     if user is None and d.get("user_id") is not None:
         user = str(d["user_id"])
@@ -64,6 +68,7 @@ def parse_listen(line: bytes) -> Optional[dict]:
         "user": user,
         "ts": int(ts),
         "recording_mbid": mbid or None,
+        "recording_msid": d.get("recording_msid") or (meta.get("additional_info") or {}).get("recording_msid"),
         "track": meta.get("track_name"),
         "artist": meta.get("artist_name"),
     }
@@ -76,15 +81,21 @@ def _listens_file_key(name: str) -> Tuple[int, str]:
 
 def iter_listens_files(source: Path) -> Iterator[Tuple[str, Iterable[bytes]]]:
     """Yield (file name, line iterator) for each .listens file in source."""
-    if source.is_dir():
+    if str(source) != "-" and source.is_dir():
         files = sorted(source.rglob("*.listens"), key=lambda p: _listens_file_key(p.name))
         for path in files:
             with open(path, "rb") as fh:
                 yield path.name, fh
         return
+    import contextlib
+    import sys
+
     import zstandard
 
-    with open(source, "rb") as raw:
+    # "-" reads the archive from stdin, so `curl URL | python -m upnext.extract - OUT`
+    # never stores the (very large) archive on disk.
+    opener = contextlib.nullcontext(sys.stdin.buffer) if str(source) == "-" else open(source, "rb")
+    with opener as raw:
         reader = zstandard.ZstdDecompressor(max_window_size=2**31).stream_reader(raw)
         with tarfile.open(fileobj=reader, mode="r|") as tar:
             for member in tar:
@@ -150,7 +161,7 @@ def main() -> None:
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("--since", type=_date, help="keep listens on or after YYYY-MM-DD (UTC)")
     ap.add_argument("--until", type=_date, help="keep listens before YYYY-MM-DD (UTC)")
-    ap.add_argument("--max-files", type=int, help="read only the first N .listens files (a sample of users)")
+    ap.add_argument("--max-files", type=int, help="stop after the first N .listens files")
     args = ap.parse_args()
     stats = extract(args.source, args.out_dir, args.since, args.until, args.max_files)
     print(json.dumps(stats, indent=2))
