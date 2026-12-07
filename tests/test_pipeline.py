@@ -1,0 +1,101 @@
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from upnext.baselines import MarkovNext, Popularity, SessionCooc
+from upnext.evaluate import bootstrap_ci, session_scores
+from upnext.extract import extract, parse_listen
+from upnext.sessions import build_sessions, load_sessions
+from upnext.synth import make_listens
+
+
+def test_parse_listen_prefers_server_mapping():
+    line = json.dumps({
+        "user_name": "rob", "listened_at": 100,
+        "track_metadata": {"track_name": "T", "artist_name": "A",
+                           "additional_info": {"recording_mbid": "client"},
+                           "mbid_mapping": {"recording_mbid": "server"}},
+    }).encode()
+    assert parse_listen(line)["recording_mbid"] == "server"
+
+
+def test_parse_listen_handles_missing_and_garbage():
+    assert parse_listen(b"not json") is None
+    assert parse_listen(b'{"user_name": "x"}') is None
+    row = parse_listen(b'{"user_id": 7, "listened_at": 5, "track_metadata": {"track_name": "T"}}')
+    assert row["user"] == "7" and row["recording_mbid"] is None
+
+
+def _write(tmp_path, listens):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    with open(raw / "0.listens", "w") as fh:
+        for user, ts, mbid in listens:
+            fh.write(json.dumps({"user_name": user, "listened_at": ts,
+                                 "track_metadata": {"mbid_mapping": {"recording_mbid": mbid}}}) + "\n")
+    out = tmp_path / "listens"
+    extract(raw, out)
+    return out
+
+
+def test_sessions_cut_at_gap_and_split_by_time(tmp_path):
+    minute = 60
+    listens = [
+        # user a: one session of 3, then (2h gap) one session of 2
+        ("a", 0, "x"), ("a", 3 * minute, "y"), ("a", 6 * minute, "z"),
+        ("a", 130 * minute, "x"), ("a", 133 * minute, "y"),
+        # user b: a late session that must land in test
+        ("b", 1000 * minute, "y"), ("b", 1003 * minute, "x"),
+        # a lone listen: session of length 1 is dropped
+        ("c", 5 * minute, "x"),
+    ]
+    out = tmp_path / "sessions"
+    stats = build_sessions(_write(tmp_path, listens), out, min_plays=1, split_ts=500 * minute)
+    assert stats["train"]["sessions"] == 2 and stats["test"]["sessions"] == 1
+    train = load_sessions(out / "train.parquet")
+    assert sorted(len(s) for s in train) == [2, 3]
+    vocab = pd.read_parquet(out / "vocab.parquet").set_index("idx")["item"]
+    assert [vocab[i] for i in load_sessions(out / "test.parquet")[0]] == ["y", "x"]
+
+
+def test_extract_time_window(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    with open(raw / "0.listens", "w") as fh:
+        for ts in (10, 20, 30):
+            fh.write(json.dumps({"user_name": "u", "listened_at": ts, "track_metadata": {}}) + "\n")
+    stats = extract(raw, tmp_path / "out", since=15, until=30)
+    assert stats["kept"] == 1 and stats["out_of_window"] == 2 and stats["kept_without_mbid"] == 1
+
+
+def test_metrics_on_a_hand_checked_case():
+    class Fixed:
+        def recommend(self, prefix, k):
+            return np.array([9, 5, 7])[:k]
+
+    # questions: predict 5 (rank 2), predict 7 (rank 3), predict 1 (miss)
+    scores = session_scores(Fixed(), [np.array([0, 5, 7, 1])], k=3)
+    assert scores["hit@3"][0] == pytest.approx(2 / 3)
+    assert scores["mrr@3"][0] == pytest.approx((1 / 2 + 1 / 3) / 3)
+
+
+def test_bootstrap_ci_brackets_the_mean():
+    ci = bootstrap_ci(np.random.default_rng(0).random(500))
+    assert ci["lo"] < ci["mean"] < ci["hi"] and ci["hi"] - ci["lo"] < 0.1
+
+
+def test_baseline_ordering_on_synthetic_data(tmp_path):
+    """Order matters in the synthetic data, so markov > cooc > popularity must hold."""
+    raw = tmp_path / "raw"
+    make_listens(raw, users=150, albums=60, days=40)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=8)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")
+    assert len(train) > 200 and len(test) > 50
+    hit = {}
+    for name, model in [("pop", Popularity()), ("cooc", SessionCooc()), ("markov", MarkovNext())]:
+        hit[name] = session_scores(model.fit(train), test, k=5)["hit@5"].mean()
+    assert hit["markov"] > hit["cooc"] > hit["pop"]
