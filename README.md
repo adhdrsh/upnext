@@ -13,7 +13,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Evaluation with bootstrap confidence intervals | done |
 | Baselines: popularity, Markov, session co-occurrence | done |
 | Run on the real dump | done for the baselines (see below) |
-| GRU4Rec-style model | not started |
+| GRU4Rec-style model | first attempt done; loses to Markov, not yet tuned |
 | SASRec-style transformer | not started |
 | Slice analysis (the project's own angle) | not started |
 | API and demo | not started |
@@ -39,6 +39,21 @@ Daily dumps of 22 November to 7 December 2026: 285 million plays from 51,330 use
 | Markov (previous song only) | 0.337 | 0.331 to 0.342 | 0.229 | 0.224 to 0.233 |
 
 Markov beats co-occurrence on hit rate by 0.040 (paired interval 0.036 to 0.044).
+
+### GRU, first attempt
+
+Embedding 64, hidden 128, Adam at 0.001, batch 256, sampled softmax with 2,000 random negatives plus in-batch targets, 8 epochs (27 minutes on two CPU cores). Scored on the same 20,000 test sittings.
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 | 95% interval |
+|---|---|---|---|---|
+| Markov | 0.337 | 0.331 to 0.342 | 0.229 | 0.224 to 0.233 |
+| GRU | 0.264 | 0.259 to 0.269 | 0.187 | 0.183 to 0.191 |
+
+GRU minus Markov on hit rate: -0.073 (paired interval -0.076 to -0.070). **The untuned GRU is clearly worse than the one-line Markov baseline.**
+
+Checked that this is not a scoring bug: on validation sittings from the training days, scored the same way, the GRU gets 0.299 and Markov 0.378. Markov also leads at every sitting length. The 0.365 printed during training is per prediction, not per sitting, so it is not comparable with the table.
+
+About 46% of next-song pairs in the test days were already seen in training, which is what Markov exploits by pure lookup.
 
 Limits of these numbers: the vocabulary cap and the song-id requirement keep only about 28% of plays in the window, so they describe popular, well-catalogued music; and the test period is three days.
 

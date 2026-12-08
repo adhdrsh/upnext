@@ -26,10 +26,14 @@ def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessi
         sessions = [sessions[i] for i in pick]
     hits = np.zeros(len(sessions))
     mrrs = np.zeros(len(sessions))
+    # Models that can answer every prefix of a sitting in one pass (the neural
+    # ones) offer recommend_all; it must give the same answers as recommend.
+    batched = getattr(model, "recommend_all", None)
     for i, sess in enumerate(sessions):
         h = r = 0.0
+        all_recs = batched(sess, k) if batched is not None else None
         for t in range(1, len(sess)):
-            recs = np.asarray(model.recommend(sess[:t], k))
+            recs = np.asarray(all_recs[t - 1] if all_recs is not None else model.recommend(sess[:t], k))
             where = np.flatnonzero(recs == sess[t])
             if where.size:
                 h += 1.0

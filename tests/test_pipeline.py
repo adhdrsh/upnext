@@ -136,3 +136,27 @@ def test_baseline_ordering_on_synthetic_data(tmp_path):
     for name, model in [("pop", Popularity()), ("cooc", SessionCooc()), ("markov", MarkovNext())]:
         hit[name] = session_scores(model.fit(train), test, k=5)["hit@5"].mean()
     assert hit["markov"] > hit["cooc"] > hit["pop"]
+
+
+def test_gru_recommender_learns_and_matches_itself(tmp_path):
+    torch = pytest.importorskip("torch")
+    from upnext.gru import GRURecommender
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=120, albums=30, days=40)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=8)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")[:300]
+
+    gru = GRURecommender(emb_dim=32, hidden=64, lr=5e-3, batch_size=64, max_epochs=6, device="cpu", log_every=0).fit(train)
+    # recommend_all must agree with asking prefix by prefix
+    sess = test[0]
+    rows = gru.recommend_all(sess, 5)
+    for t in range(1, len(sess)):
+        assert rows[t - 1].tolist() == gru.recommend(sess[:t], 5).tolist()
+    assert (rows >= 0).all()  # never recommends the padding slot
+    # order carries signal in the synthetic data, so the GRU must clearly beat popularity
+    hit_gru = session_scores(gru, test, k=5)["hit@5"].mean()
+    hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()
+    assert hit_gru > hit_pop + 0.2
