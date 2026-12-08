@@ -59,7 +59,9 @@ class GRURecommender:
     def __init__(self, emb_dim: int = 64, hidden: int = 128, lr: float = 1e-3, batch_size: int = 128,
                  max_epochs: int = 5, patience: int = 1, val_share: float = 0.02, max_val: int = 5000,
                  device: str = "auto", seed: int = 0, log_every: int = 500,
-                 num_items: int = 0, num_sampled: int = 2000, checkpoint=None):
+                 num_items: int = 0, num_sampled: int = 2000, checkpoint=None,
+                 max_positions: int = 4000):
+        self.max_positions = max_positions
         # checkpoint: if given, the best weights so far are written to this path after
         # every epoch that improves, so an interrupted run still leaves a usable model.
         self.checkpoint = checkpoint
@@ -79,12 +81,22 @@ class GRURecommender:
         self.history_ = []
 
     # ---- helpers -------------------------------------------------------
-    def _batches(self, sessions, order):
-        """Yield padded (inputs, targets) tensors. `order` is an array of session indices."""
+    def _batches(self, sessions, order, max_positions: int = 0):
+        """Yield padded (inputs, targets) tensors. `order` is an array of session indices.
+
+        max_positions caps sittings x length per batch. Scoring every song needs
+        positions x 100,000 numbers: 256 sittings of 50 songs is 5 GB for the scores
+        alone, which overflows a 16 GB GPU once gradients are added. A batch over
+        the cap is split into smaller ones.
+        """
         for start in range(0, len(order), self.batch_size):
-            chunk = [torch.as_tensor(sessions[i]) + 1 for i in order[start:start + self.batch_size]]
-            padded = nn.utils.rnn.pad_sequence(chunk, batch_first=True, padding_value=PAD).to(self.device)
-            yield padded[:, :-1], padded[:, 1:]
+            ids = order[start:start + self.batch_size]
+            longest = max(len(sessions[i]) for i in ids) - 1
+            per = len(ids) if not max_positions else max(1, min(len(ids), max_positions // longest))
+            for sub in range(0, len(ids), per):
+                chunk = [torch.as_tensor(sessions[i]) + 1 for i in ids[sub:sub + per]]
+                padded = nn.utils.rnn.pad_sequence(chunk, batch_first=True, padding_value=PAD).to(self.device)
+                yield padded[:, :-1], padded[:, 1:]
 
     def _loss(self, inputs, targets):
         """Cross-entropy over real (non-padding) positions only.
@@ -112,7 +124,7 @@ class GRURecommender:
         self.model_.eval()
         hits = total = 0
         loss_sum = 0.0
-        for inputs, targets in self._batches(sessions, range(len(sessions))):
+        for inputs, targets in self._batches(sessions, range(len(sessions)), self.max_positions):
             summaries, _ = self.model_.gru(self.model_.embedding(inputs))
             real = targets != PAD
             scores = self.model_.output(summaries[real])
@@ -148,7 +160,9 @@ class GRURecommender:
             by_len = shuffled[np.argsort([len(sessions[i]) for i in shuffled], kind="stable")]
             blocks = [by_len[i:i + self.batch_size] for i in range(0, len(by_len), self.batch_size)]
             epoch_order = np.concatenate([blocks[i] for i in rng.permutation(len(blocks))])
-            for inputs, targets in self._batches(sessions, epoch_order):
+            # The cap only matters when every song is scored; sampled training is small already.
+            cap = 0 if self.num_sampled else self.max_positions
+            for inputs, targets in self._batches(sessions, epoch_order, cap):
                 loss = self._loss(inputs, targets)
                 optimizer.zero_grad()
                 loss.backward()
@@ -156,7 +170,7 @@ class GRURecommender:
                 running += loss.item()
                 steps += 1
                 if self.log_every and steps % self.log_every == 0:
-                    print(f"  epoch {epoch} step {steps}/{len(blocks)}  train loss {running / steps:.4f}  "
+                    print(f"  epoch {epoch} step {steps} (about {len(blocks)} per epoch)  train loss {running / steps:.4f}  "
                           f"({time.time() - started:.0f}s)", flush=True)
             val_loss, val_hit = self._validate(val)
             self.history_.append({"epoch": epoch, "train_loss": running / max(steps, 1), "val_loss": val_loss,
