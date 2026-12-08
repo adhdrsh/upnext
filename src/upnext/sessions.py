@@ -23,7 +23,6 @@ import json
 from pathlib import Path
 from typing import Optional
 
-import duckdb
 
 
 def build_sessions(
@@ -40,6 +39,8 @@ def build_sessions(
     since: Optional[int] = None,
     until: Optional[int] = None,
 ) -> dict:
+    import duckdb  # imported here so load_sessions works on machines without duckdb
+
     out_dir.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     src = str(listens_dir / "*.parquet")
