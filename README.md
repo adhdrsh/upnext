@@ -16,7 +16,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
 | Markov + GRU blend | done; beats Markov by 0.014 |
 | SASRec-style transformer | not started |
-| Slice analysis (the project's own angle) | not started |
+| Slice analysis (the project's own angle) | first pass done (see below) |
 | API and demo | not started |
 
 ## First results on real data
@@ -89,6 +89,60 @@ Why it works: over the 171,170 individual predictions in those sittings, both mo
 
 ```bash
 .venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/gru_large.pt --max-val-sessions 5000
+```
+
+### Slice analysis: where each model works
+
+The same 20,000 test sittings, 171,170 predictions, larger GRU, blend weight 0.6. Inside a slice each sitting gets one score (the share of its predictions in that slice that were right) and intervals resample sittings, as in the tables above. All numbers are hit rate at 20. Full results with intervals for every slice: `reports/slices.json`.
+
+**1. Everything depends on whether the pair was seen before.**
+
+| Did the answer ever follow the last song in training? | Predictions | GRU | Markov | Blend |
+|---|---|---|---|---|
+| Yes | 78,345 (46%) | 0.650 | 0.802 | 0.838 |
+| No | 92,825 (54%) | 0.030 | 0.000 | 0.009 |
+
+Markov wins the seen pairs by 0.151 (0.145 to 0.157). On unseen pairs Markov cannot score at all and the GRU gets 3%. **More than half of all predictions are ones where no model here does better than 3%**, and the blend keeps only a third of the GRU's small edge there (0.009 against 0.030). That is the largest room for improvement.
+
+**2. The GRU is closest to Markov on popular songs and long sittings.**
+
+| Slice | GRU | Markov | GRU minus Markov |
+|---|---|---|---|
+| Answer in the top 1,000 songs | 0.308 | 0.316 | -0.008 (-0.014 to -0.002) |
+| Answer ranked 1,001 to 10,000 | 0.261 | 0.286 | -0.025 (-0.029 to -0.022) |
+| Answer ranked below 10,000 | 0.254 | 0.290 | -0.037 (-0.040 to -0.034) |
+| Sittings of 2 to 3 plays | 0.265 | 0.302 | -0.037 |
+| Sittings of 25 to 50 plays | 0.441 | 0.448 | -0.007 |
+
+**3. The blend gains more the more of the sitting it has seen.**
+
+| Songs heard so far | Markov | Blend | Blend minus Markov |
+|---|---|---|---|
+| 1 | 0.352 | 0.359 | +0.007 (+0.005 to +0.009) |
+| 2 to 4 | 0.345 | 0.361 | +0.016 (+0.014 to +0.017) |
+| 5 to 9 | 0.373 | 0.392 | +0.019 (+0.017 to +0.021) |
+| 10 or more | 0.378 | 0.400 | +0.022 (+0.020 to +0.025) |
+
+This is what one would expect: Markov only looks at the last song, so the GRU's memory of the rest of the sitting matters more as the sitting goes on.
+
+**4. Niche listeners are easier to predict, not harder.** Listeners are split into thirds by the share of their training plays that fall in the 10,000 most-played songs (cut points 32% and 50%; listeners with under 20 training plays set aside).
+
+| Listener taste | Markov | Blend | GRU minus Markov |
+|---|---|---|---|
+| Niche third | 0.393 | 0.408 | -0.040 |
+| Middle third | 0.293 | 0.304 | -0.031 |
+| Mainstream third | 0.329 | 0.346 | -0.019 |
+
+The GRU's deficit is largest for niche listeners, in line with finding 2.
+
+**5. What made no difference:** how much training history a listener has. Listeners with 1 to 9, 10 to 29 and 30 or more training sittings all score within 0.015 of each other, and the blend's gain is the same (+0.014 to +0.016) in each. None of these models uses the listener's identity, so this is expected. Listeners with no training history score lower (blend 0.307), on a small group (4,694 predictions).
+
+The blend beats Markov in every slice examined; the gain ranges from +0.007 to +0.036.
+
+Not checked: time of day, because the data holds UTC timestamps without listener time zones. These are descriptions of where the scores differ, not tested explanations; "niche listeners play albums in order" is a guess that the data here has not confirmed.
+
+```bash
+.venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/gru_large.pt
 ```
 
 Limits of these numbers: the vocabulary cap and the song-id requirement keep only about 28% of plays in the window, so they describe popular, well-catalogued music; and the test period is three days.
@@ -167,6 +221,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/run_baselines.py` | fits and scores all baselines |
 | `src/upnext/gru.py`, `run_gru.py` | the GRU model; trains and scores it |
 | `src/upnext/blend.py`, `run_blend.py` | Markov + GRU blend; picks the weight and scores it |
+| `src/upnext/slices.py`, `run_slices.py` | per-prediction results and the slice comparison |
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |
 | `src/upnext/synth.py` | fake listens in the real format |
 
@@ -174,4 +229,4 @@ Checked against the dumps of November and December 2026; the official documentat
 
 - **Repeats:** replays currently count as correct predictions. `--collapse-repeats` removes immediate replays. Choose one and state it.
 - **Session gap:** 30 minutes is a convention, not a fact. Check the gap distribution on real data.
-- **Slice:** niche versus mainstream listeners, repeat listening, or time of day.
+- **Slice:** the first pass covers eight slices. Choose which one or two the write-up is built around; the seen/unseen pair split is the strongest so far.

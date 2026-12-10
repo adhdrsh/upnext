@@ -182,3 +182,26 @@ def test_gru_recommender_learns_and_matches_itself(tmp_path):
     hit_gru = session_scores(gru, test, k=5)["hit@5"].mean()
     hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()
     assert hit_gru > hit_pop + 0.2
+
+
+def test_slices_on_a_hand_checked_case():
+    from upnext.slices import slice_table, tag_questions
+
+    # training: user u1 played 0 -> 1 -> 2 in one sitting
+    train = pd.DataFrame({"session_id": [0, 0, 0], "user": ["u1"] * 3, "pos": [0, 1, 2], "item_idx": [0, 1, 2]})
+    # two test sittings: u1 plays 0, 1, 0 and a new listener u2 plays 2, 1
+    sittings = pd.DataFrame({"user": ["u1", "u2"], "items": [np.array([0, 1, 0]), np.array([2, 1])]})
+    q = pd.DataFrame({"sitting": [0, 0, 1], "t": [0, 1, 0], "last": [0, 1, 2], "target": [1, 0, 1],
+                      "gru": [1, 0, 0], "markov": [1, 0, 0], "blend": [1, 1, 0]})
+    q = tag_questions(q, sittings, train, num_items=3)
+
+    assert q["pair seen in training"].str.startswith("yes").tolist() == [True, False, False]   # only 0 -> 1 was seen
+    assert q["answer already played this sitting"].str.startswith("yes").tolist() == [False, True, False]
+    assert q["listener played the answer in training"].str.startswith("yes").tolist() == [True, True, False]
+    assert q["listener's training sittings"].tolist() == ["1 to 9", "1 to 9", "none (new listener)"]
+
+    by_label = {r["label"]: r for r in slice_table(q, "pair seen in training")}
+    unseen = by_label["no: never seen in that order"]
+    assert unseen["questions"] == 2 and unseen["sittings"] == 2
+    assert unseen["blend"]["mean"] == 0.5 and unseen["markov"]["mean"] == 0.0     # sitting 0: 1 of 1, sitting 1: 0 of 1
+    assert unseen["blend_minus_markov"]["mean"] == 0.5
