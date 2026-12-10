@@ -15,7 +15,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Run on the real dump | done for the baselines (see below) |
 | GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
 | Markov + GRU blend | done; beats Markov by 0.014 |
-| SASRec-style transformer | code and tests done; GPU training run pending |
+| SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005), loses on MRR |
 | Slice analysis (the project's own angle) | first pass done (see below) |
 | API and demo | not started |
 
@@ -25,8 +25,8 @@ Daily dumps of 22 November to 7 December 2026: 285 million plays from 51,330 use
 
 | Setting | Value |
 |---|---|
-| Window | 22 Nov to 6 Dec 2026 (UTC), 24.9 million plays after removing duplicates |
-| Plays with a song id | 18.7 million (75%) |
+| Window | 22 Nov to 6 Dec 2026 (UTC), 24.9 million plays after removing exact duplicate rows |
+| Plays with a song id | 18.7 million (75%); 17.6 million once plays repeated at the same user, time and song id are dropped, which is what the session builder does |
 | Vocabulary | the 100,000 most-played songs in the training period |
 | Sessions | 30-minute gap, 2 to 50 plays; median length 5 |
 | Train | sessions starting before 4 Dec: 573,188 sessions, 5.7 million plays, 43,437 users |
@@ -148,7 +148,7 @@ The blend beats Markov in every slice examined; the gain ranges from +0.007 to +
 | Reserve 1 to 5 of the 20 slots for the GRU's own picks | 0.3937 |
 | Markov weight grows with how confident Markov is | 0.3941 |
 
-None is better beyond noise. Every variant that recovers unseen-pair hits loses about as many seen-pair hits, because both compete for the same 20 slots. The premise was also wrong: Markov is almost never short of evidence. Only 416 of 43,919 validation predictions follow a song seen fewer than 10 times, since the vocabulary is the 100,000 most-played songs. The unseen pairs are a problem of the answer being unpredictable from the last song, not of thin counts, so a better blend rule will not fix them; a better model of the rest of the sitting might.
+None is better beyond noise. Every variant that recovers unseen-pair hits loses about as many seen-pair hits, because both compete for the same 20 slots. The premise was also wrong: Markov is almost never short of evidence. Only 416 of 43,919 validation predictions follow a song that was followed fewer than 10 times in training, since the vocabulary is the 100,000 most-played songs. The unseen pairs are a problem of the answer being unpredictable from the last song, not of thin counts, so a better blend rule will not fix them; a better model of the rest of the sitting might.
 
 Not checked: time of day, because the data holds UTC timestamps without listener time zones. These are descriptions of where the scores differ, not tested explanations; "niche listeners play albums in order" is a guess that the data here has not confirmed.
 
@@ -165,11 +165,25 @@ Reproduce with:
 .venv/bin/python -m upnext.run_baselines data/processed/sessions --k 20
 ```
 
-### Transformer (SASRec-style): ready to train
+### Transformer (SASRec-style)
 
 `src/upnext/sasrec.py` is a causal transformer: song vector plus position vector, two attention layers, then one score per song. It reuses the GRU's training loop, loss, validation split and early stopping unchanged, so a difference in scores is a difference between the two networks. `scripts/check_sasrec.py` confirms that a position's scores do not change when later songs change.
 
-No result yet. The full runs need a GPU: `notebooks/train_gpu.ipynb` trains widths 128 and 256 with exact softmax and scores each against Markov on the same 20,000 test sittings.
+Two widths were trained on a Kaggle GPU (`notebooks/train_gpu.ipynb`), each once, with exact softmax, batch size 256 and up to 20 epochs with early stopping on validation hit rate. Same 20,000 test sittings.
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 | Minus Markov, hit rate (paired interval) | Minus Markov, MRR (paired interval) |
+|---|---|---|---|---|---|
+| Markov | 0.337 | 0.331 to 0.342 | 0.229 | | |
+| Transformer, width 128, 2 heads | 0.342 | 0.336 to 0.347 | 0.216 | +0.005 (+0.003 to +0.008) | -0.013 (-0.015 to -0.011) |
+| Transformer, width 256, 4 heads | 0.336 | 0.330 to 0.341 | 0.209 | -0.001 (-0.003 to +0.002) | -0.019 (-0.021 to -0.017) |
+
+- **Width 128 is the first sequence model here to pass Markov on hit rate at 20.** The margin is half a point and the paired interval excludes zero.
+- **It still loses on MRR.** It puts the right song in the top 20 slightly more often than Markov but ranks it lower.
+- **Wider was not better.** Width 256 stopped after 12 epochs (best at epoch 10, validation 0.444) with training loss 4.88 against validation loss 6.91. Width 128 ran 18 epochs (best at epoch 16, validation 0.449). Validation prefers width 128 too, so reporting it is not a test-set choice, though both were scored on test.
+- **It is well ahead of the best GRU** (0.342 against 0.307 on test, 0.449 against 0.413 on validation). No paired interval between the two has been computed.
+- **The Markov + GRU blend (0.351) is still the best system measured.**
+
+Not yet run: a Markov + transformer blend, the slice analysis for the transformer, and a paired transformer-against-GRU comparison. The figures above are from the run log; the report files and the saved model are still to be added to the repository.
 
 ## Setup
 
