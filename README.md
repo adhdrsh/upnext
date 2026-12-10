@@ -15,8 +15,9 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Run on the real dump | done for the baselines (see below) |
 | GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
 | Markov + GRU blend | done; beats Markov by 0.014 |
+| Markov + transformer blend | done; beats Markov by 0.025 on hit rate; best system so far |
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005), loses on MRR |
-| Slice analysis (the project's own angle) | first pass done (see below) |
+| Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | API and demo | not started |
 
 ## First results on real data
@@ -180,10 +181,56 @@ Two widths were trained on a Kaggle GPU (`notebooks/train_gpu.ipynb`), each once
 - **Width 128 is the first sequence model here to pass Markov on hit rate at 20.** The margin is half a point and the paired interval excludes zero.
 - **It still loses on MRR.** It puts the right song in the top 20 slightly more often than Markov but ranks it lower.
 - **Wider was not better.** Width 256 stopped after 12 epochs (best at epoch 10, validation 0.444) with training loss 4.88 against validation loss 6.91. Width 128 ran 18 epochs (best at epoch 16, validation 0.449). Validation prefers width 128 too, so reporting it is not a test-set choice, though both were scored on test.
-- **It is well ahead of the best GRU** (0.342 against 0.307 on test, 0.449 against 0.413 on validation). No paired interval between the two has been computed.
-- **The Markov + GRU blend (0.351) is still the best system measured.**
+- **It is well ahead of the best GRU:** +0.035 on hit rate (paired interval +0.033 to +0.037), and 0.449 against 0.413 on validation.
+- **Alone it is still below the Markov + GRU blend** (0.351): -0.009 (-0.012 to -0.007).
 
-Not yet run: a Markov + transformer blend, the slice analysis for the transformer, and a paired transformer-against-GRU comparison. The figures above are from the run log; the report files and the saved model are still to be added to the repository.
+Reports: `reports/sasrec_128.json`, `reports/sasrec_256.json`. Everything below uses width 128.
+
+#### Markov + transformer blend
+
+The same blend as before with the transformer in the GRU's place. The weight on Markov was tuned on the same 5,000 validation sittings and came out at 0.3 (it was 0.6 with the GRU), so the blend now leans on the transformer.
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 |
+|---|---|---|---|
+| Markov | 0.337 | 0.331 to 0.342 | 0.229 |
+| Transformer | 0.342 | 0.336 to 0.347 | 0.215 |
+| Markov + GRU blend | 0.351 | 0.346 to 0.356 | 0.236 |
+| Markov + transformer blend | 0.361 | 0.356 to 0.366 | 0.227 |
+
+- **Best hit rate in the project:** +0.025 over Markov (+0.023 to +0.026), +0.020 over the transformer alone (+0.017 to +0.021), and +0.010 over the Markov + GRU blend (+0.009 to +0.012). All are paired intervals on the same sittings.
+- **Not the best MRR.** It is 0.0015 below Markov (-0.0029 to -0.0002) and below the Markov + GRU blend (0.236). The weight was tuned for hit rate at 20, and a blend that leans on the transformer inherits its weaker ordering near the top of the list.
+- **Per question** (171,170): both right 35.9%, only Markov 3.6%, only the transformer 5.0%, both wrong 55.4%. The blend got 627 right that both models missed and lost 3,903 that at least one had.
+
+Scored on the laptop, the transformer alone gives 0.3419 and MRR 0.2147, against 0.3419 and 0.2155 in the GPU run; the difference is in the fourth decimal and comes from the two machines' arithmetic.
+
+#### Where the transformer differs from Markov
+
+Hit rate at 20 by slice (`reports/slices_sasrec.json`), with the transformer-minus-Markov paired interval.
+
+| Slice | Questions | Transformer | Markov | Blend | Transformer minus Markov |
+|---|---|---|---|---|---|
+| Pair seen in training | 78,345 | 0.729 | 0.802 | 0.840 | -0.072 (-0.078 to -0.067) |
+| Pair never seen | 92,825 | 0.058 | 0.000 | 0.033 | +0.057 (+0.055 to +0.060) |
+| 1 song heard so far | 20,000 | 0.342 | 0.352 | 0.366 | -0.011 (-0.014 to -0.007) |
+| 2 to 4 | 40,628 | 0.356 | 0.345 | 0.373 | +0.011 (+0.008 to +0.014) |
+| 5 to 9 | 37,990 | 0.389 | 0.373 | 0.405 | +0.017 (+0.012 to +0.021) |
+| 10 or more | 72,552 | 0.399 | 0.378 | 0.414 | +0.021 (+0.016 to +0.025) |
+| Answer in the top 1,000 songs | 34,922 | 0.336 | 0.316 | 0.346 | +0.020 (+0.014 to +0.027) |
+| Answer ranked 1,001 to 10,000 | 50,510 | 0.298 | 0.286 | 0.312 | +0.012 (+0.008 to +0.016) |
+| Answer ranked below 10,000 | 85,738 | 0.287 | 0.290 | 0.311 | -0.003 (-0.006 to -0.0004) |
+
+- **Unseen pairs are no longer a dead zone.** The transformer scores 0.058 where Markov scores zero and the GRU scored 0.030. It is still low: most of what was unpredictable stays unpredictable.
+- **Markov keeps its lead on seen pairs** (0.802 against 0.729), which is where the lookup table is hard to beat. The GRU was at 0.650 there.
+- **The transformer's lead grows with history.** It trails Markov after one song, where it has nothing more to go on than Markov does, and leads by 0.021 after ten or more.
+- **Its lead over the GRU does not grow with history.** Transformer minus GRU is +0.034 after one song, +0.037 after 2 to 4, +0.037 after 5 to 9 and +0.035 after ten or more (paired, from the two per-question tables). The gain is already there when there is only one song to look at, so reaching earlier songs directly does not explain why the transformer beats the GRU.
+- **The blend beats Markov in every slice,** by +0.014 to +0.055.
+
+These are descriptions of where the scores differ, not tested explanations. Each transformer was trained once.
+
+```bash
+.venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/sasrec_128.pt --max-val-sessions 5000 --out reports/blend_sasrec.json
+.venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128.pt --blend-report reports/blend_sasrec.json --cache data/processed/questions_sasrec.parquet --out reports/slices_sasrec.json
+```
 
 ## Setup
 

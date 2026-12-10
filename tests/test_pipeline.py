@@ -242,6 +242,10 @@ def test_sasrec_learns_never_peeks_and_reloads(tmp_path):
     assert again.recommend_all(sess, 5).tolist() == rows.tolist()
     with pytest.raises(AssertionError):
         GRURecommender.load(tmp_path / "sasrec.pt")
+    # load_model picks the right class from what the file says it holds
+    from upnext.sasrec import load_model
+
+    assert type(load_model(tmp_path / "sasrec.pt")) is SASRecRecommender
 
     hit = session_scores(model, test, k=5)["hit@5"].mean()
     hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()

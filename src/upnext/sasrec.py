@@ -85,3 +85,9 @@ class SASRecRecommender(GRURecommender):
 
     def _extra_config(self) -> dict:
         return {"layers": self.layers, "heads": self.heads, "dropout": self.dropout, "max_len": self.max_len}
+
+
+def load_model(path, device: str = "cpu") -> GRURecommender:
+    """Load a saved GRU or transformer, whichever the file holds."""
+    kind = torch.load(path, map_location="cpu", weights_only=True).get("kind", "gru")
+    return {"gru": GRURecommender, "sasrec": SASRecRecommender}[kind].load(path, device)

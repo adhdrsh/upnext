@@ -43,20 +43,24 @@ def sample_rows(meta: pd.DataFrame, max_sessions: int, seed: int = 0) -> pd.Data
 
 
 def question_outcomes(blend, markov, sessions: Sequence[np.ndarray], weight: float, k: int = 20,
-                      progress_every: int = 0) -> pd.DataFrame:
-    """One row per question: sitting number, position, last song, right answer, and a 0/1 hit per model."""
+                      progress_every: int = 0, seq: str = "gru") -> pd.DataFrame:
+    """One row per question: sitting number, position, last song, right answer, and a 0/1 hit per model.
+
+    `seq` names the column of the sequence model inside the blend: "gru" or "sasrec".
+    """
+    models = (seq, "markov", "blend")
     from .blend import rank
 
-    rows: Dict[str, List] = {c: [] for c in ("sitting", "t", "last", "target", *MODELS)}
+    rows: Dict[str, List] = {c: [] for c in ("sitting", "t", "last", "target", *models)}
     for i, sess in enumerate(sessions):
         for t, parts in enumerate(blend.parts(sess)):
             target = sess[t + 1]
-            recs = {"gru": parts[0][:k], "markov": markov.recommend(sess[: t + 1], k), "blend": rank(parts, weight, k)}
+            recs = {seq: parts[0][:k], "markov": markov.recommend(sess[: t + 1], k), "blend": rank(parts, weight, k)}
             rows["sitting"].append(i)
             rows["t"].append(t)
             rows["last"].append(int(sess[t]))
             rows["target"].append(int(target))
-            for name in MODELS:
+            for name in models:
                 rows[name].append(int(target in recs[name]))
         if progress_every and (i + 1) % progress_every == 0:
             print(f"  scored {i + 1:,} sittings", flush=True)
@@ -125,15 +129,16 @@ SLICES = ("answer popularity", "pair seen in training", "answer already played t
           "songs heard so far", "sitting length")
 
 
-def slice_table(q: pd.DataFrame, column: str) -> List[dict]:
+def slice_table(q: pd.DataFrame, column: str, seq: str = "gru") -> List[dict]:
     """Per label of `column`: each model's hit rate and the blend-minus-Markov gap, with intervals."""
+    models = (seq, "markov", "blend")
     out = []
     for label, part in q.groupby(column, sort=False):
-        per_sitting = part.groupby("sitting")[list(MODELS)].mean()   # one score per sitting, as in the main tables
+        per_sitting = part.groupby("sitting")[list(models)].mean()   # one score per sitting, as in the main tables
         row = {"label": label, "questions": int(len(part)), "sittings": int(len(per_sitting))}
-        for name in MODELS:
+        for name in models:
             row[name] = bootstrap_ci(per_sitting[name].to_numpy())
         row["blend_minus_markov"] = paired_diff_ci(per_sitting["blend"].to_numpy(), per_sitting["markov"].to_numpy())
-        row["gru_minus_markov"] = paired_diff_ci(per_sitting["gru"].to_numpy(), per_sitting["markov"].to_numpy())
+        row[f"{seq}_minus_markov"] = paired_diff_ci(per_sitting[seq].to_numpy(), per_sitting["markov"].to_numpy())
         out.append(row)
     return sorted(out, key=lambda r: str(r["label"]))
