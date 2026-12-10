@@ -139,6 +139,17 @@ The GRU's deficit is largest for niche listeners, in line with finding 2.
 
 The blend beats Markov in every slice examined; the gain ranges from +0.007 to +0.036.
 
+**A follow-up that did not work: smarter blending.** Finding 1 suggested leaning on the GRU where Markov has little evidence. Four variants were tried on the 5,000 validation sittings (test sittings were not touched), against the plain blend's 0.3941:
+
+| Variant | Best validation hit rate |
+|---|---|
+| Markov weight grows with how often the last song was followed in training | 0.3943 |
+| Geometric instead of linear mix | 0.3943 |
+| Reserve 1 to 5 of the 20 slots for the GRU's own picks | 0.3937 |
+| Markov weight grows with how confident Markov is | 0.3941 |
+
+None is better beyond noise. Every variant that recovers unseen-pair hits loses about as many seen-pair hits, because both compete for the same 20 slots. The premise was also wrong: Markov is almost never short of evidence. Only 416 of 43,919 validation predictions follow a song seen fewer than 10 times, since the vocabulary is the 100,000 most-played songs. The unseen pairs are a problem of the answer being unpredictable from the last song, not of thin counts, so a better blend rule will not fix them; a better model of the rest of the sitting might.
+
 Not checked: time of day, because the data holds UTC timestamps without listener time zones. These are descriptions of where the scores differ, not tested explanations; "niche listeners play albums in order" is a guess that the data here has not confirmed.
 
 ```bash
