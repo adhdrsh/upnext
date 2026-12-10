@@ -205,3 +205,44 @@ def test_slices_on_a_hand_checked_case():
     assert unseen["questions"] == 2 and unseen["sittings"] == 2
     assert unseen["blend"]["mean"] == 0.5 and unseen["markov"]["mean"] == 0.0     # sitting 0: 1 of 1, sitting 1: 0 of 1
     assert unseen["blend_minus_markov"]["mean"] == 0.5
+
+
+def test_sasrec_learns_never_peeks_and_reloads(tmp_path):
+    torch = pytest.importorskip("torch")
+    from upnext.gru import GRURecommender
+    from upnext.sasrec import SASRecRecommender
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=120, albums=30, days=40)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=8)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")[:300]
+
+    model = SASRecRecommender(emb_dim=32, layers=1, heads=2, dropout=0.1, lr=5e-3, batch_size=64, max_epochs=6,
+                              device="cpu", log_every=0).fit(train)
+    sess = test[0]
+    rows = model.recommend_all(sess, 5)
+    assert (rows >= 0).all()  # never recommends the padding slot
+
+    # no peeking: the scores for a prefix must not depend on what comes after it.
+    # (Compared as probabilities, not top-5 lists: near-ties can swap order between
+    # one long pass and a separate short pass.)
+    probs = model.probabilities_all(sess)
+    assert torch.allclose(probs.sum(-1), torch.ones(len(sess) - 1), atol=1e-4)
+    for t in range(1, len(sess)):
+        alone = model.probabilities_all(np.append(sess[:t], 0))[-1]
+        assert torch.allclose(probs[t - 1], alone, atol=1e-5)
+        assert set(rows[t - 1].tolist()) == set(model.recommend(sess[:t], 5).tolist())
+
+    # save / load round trip, and a file of one kind refuses to load as the other
+    model.save(tmp_path / "sasrec.pt")
+    again = SASRecRecommender.load(tmp_path / "sasrec.pt")
+    assert (again.layers, again.heads) == (1, 2)
+    assert again.recommend_all(sess, 5).tolist() == rows.tolist()
+    with pytest.raises(AssertionError):
+        GRURecommender.load(tmp_path / "sasrec.pt")
+
+    hit = session_scores(model, test, k=5)["hit@5"].mean()
+    hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()
+    assert hit > hit_pop + 0.2

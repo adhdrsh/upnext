@@ -15,7 +15,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Run on the real dump | done for the baselines (see below) |
 | GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
 | Markov + GRU blend | done; beats Markov by 0.014 |
-| SASRec-style transformer | not started |
+| SASRec-style transformer | code and tests done; GPU training run pending |
 | Slice analysis (the project's own angle) | first pass done (see below) |
 | API and demo | not started |
 
@@ -165,6 +165,12 @@ Reproduce with:
 .venv/bin/python -m upnext.run_baselines data/processed/sessions --k 20
 ```
 
+### Transformer (SASRec-style): ready to train
+
+`src/upnext/sasrec.py` is a causal transformer: song vector plus position vector, two attention layers, then one score per song. It reuses the GRU's training loop, loss, validation split and early stopping unchanged, so a difference in scores is a difference between the two networks. `scripts/check_sasrec.py` confirms that a position's scores do not change when later songs change.
+
+No result yet. The full runs need a GPU: `notebooks/train_gpu.ipynb` trains widths 128 and 256 with exact softmax and scores each against Markov on the same 20,000 test sittings.
+
 ## Setup
 
 ```bash
@@ -231,6 +237,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/baselines.py` | the models a neural net has to beat |
 | `src/upnext/run_baselines.py` | fits and scores all baselines |
 | `src/upnext/gru.py`, `run_gru.py` | the GRU model; trains and scores it |
+| `src/upnext/sasrec.py`, `run_sasrec.py` | the transformer; shares the GRU's training loop |
 | `src/upnext/blend.py`, `run_blend.py` | Markov + GRU blend; picks the weight and scores it |
 | `src/upnext/slices.py`, `run_slices.py` | per-prediction results and the slice comparison |
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |

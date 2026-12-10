@@ -34,10 +34,14 @@ class GRUModel(nn.Module):
         # Turns a summary into one score per song.
         self.output = nn.Linear(hidden, num_items + 1)
 
-    def forward(self, items: torch.Tensor) -> torch.Tensor:
+    def states(self, items: torch.Tensor) -> torch.Tensor:
+        """The running summary at every position: (B, L) -> (B, L, hidden)."""
         vectors = self.embedding(items)      # (B, L)         -> (B, L, emb_dim)
         summaries, _ = self.gru(vectors)     # (B, L, emb_dim) -> (B, L, hidden); `_` is the final summary
-        return self.output(summaries)        # (B, L, hidden)  -> (B, L, V)
+        return summaries
+
+    def forward(self, items: torch.Tensor) -> torch.Tensor:
+        return self.output(self.states(items))   # (B, L, hidden) -> (B, L, V)
 
 
 def holdout_indices(n: int, seed: int = 0, val_share: float = 0.02, max_val: int = 5000):
@@ -94,6 +98,20 @@ class GRURecommender:
         self.history_ = []
 
     # ---- helpers -------------------------------------------------------
+    KIND = "gru"
+
+    def _build_model(self) -> nn.Module:
+        """The network to train. A subclass with a different network overrides this and _extra_config.
+
+        Whatever it returns needs: states(items) -> (B, L, hidden), an `output`
+        Linear layer from hidden to one score per song, and forward = output(states).
+        """
+        return GRUModel(self.num_items_, self.emb_dim, self.hidden)
+
+    def _extra_config(self) -> dict:
+        """Constructor settings beyond emb_dim and hidden that load() needs to rebuild the network."""
+        return {}
+
     def _batches(self, sessions, order, max_positions: int = 0):
         """Yield padded (inputs, targets) tensors. `order` is an array of session indices.
 
@@ -117,7 +135,7 @@ class GRURecommender:
         Scores are computed just for those positions: scoring every padded
         position against 100,000 songs would waste most of the memory.
         """
-        summaries, _ = self.model_.gru(self.model_.embedding(inputs))
+        summaries = self.model_.states(inputs)
         real = targets != PAD
         states, wanted = summaries[real], targets[real]
         if not self.num_sampled:
@@ -138,7 +156,7 @@ class GRURecommender:
         hits = total = 0
         loss_sum = 0.0
         for inputs, targets in self._batches(sessions, range(len(sessions)), self.max_positions):
-            summaries, _ = self.model_.gru(self.model_.embedding(inputs))
+            summaries = self.model_.states(inputs)
             real = targets != PAD
             scores = self.model_.output(summaries[real])
             loss_sum += nn.functional.cross_entropy(scores, targets[real], reduction="sum").item()
@@ -162,7 +180,7 @@ class GRURecommender:
         train_idx, val_idx = holdout_indices(len(sessions), self.seed, self.val_share, self.max_val)
         val = [sessions[i] for i in val_idx]
 
-        self.model_ = GRUModel(self.num_items_, self.emb_dim, self.hidden).to(self.device)
+        self.model_ = self._build_model().to(self.device)
         optimizer = torch.optim.Adam(self.model_.parameters(), lr=self.lr)
         best_hit, best_state, bad_epochs = -1.0, None, 0
         for epoch in range(1, self.max_epochs + 1):
@@ -241,9 +259,11 @@ class GRURecommender:
     def load(cls, path, device: str = "cpu") -> "GRURecommender":
         """Rebuild a trained recommender from a file written by save()."""
         saved = torch.load(path, map_location="cpu", weights_only=True)
-        rec = cls(saved["emb_dim"], saved["hidden"], device=device, num_items=saved["num_items"])
+        kind = saved.get("kind", "gru")
+        assert kind == cls.KIND, f"{path} holds a {kind} model; load it with that model's class"
+        rec = cls(saved["emb_dim"], saved["hidden"], device=device, num_items=saved["num_items"], **saved.get("extra", {}))
         rec.num_items_ = saved["num_items"]
-        rec.model_ = GRUModel(rec.num_items_, rec.emb_dim, rec.hidden)
+        rec.model_ = rec._build_model()
         rec.model_.load_state_dict(saved["state"])
         rec.model_.to(rec.device).eval()
         rec.history_ = saved["history"]
@@ -251,4 +271,4 @@ class GRURecommender:
 
     def save(self, path) -> None:
         torch.save({"state": self.model_.state_dict(), "num_items": self.num_items_, "emb_dim": self.emb_dim,
-                    "hidden": self.hidden, "history": self.history_}, path)
+                    "hidden": self.hidden, "history": self.history_, "kind": self.KIND, "extra": self._extra_config()}, path)

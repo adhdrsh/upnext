@@ -1,10 +1,11 @@
-"""Train the GRU on the real sittings and score it against the Markov baseline.
+"""Train a neural model (GRU or transformer) on the real sittings and score it against the Markov baseline.
 
 Both models are scored on the same random sample of test sittings, so the
 difference between them gets a paired confidence interval.
 
 Usage:
     python -m upnext.run_gru data/processed/sessions --k 20
+    python -m upnext.run_sasrec data/processed/sessions --k 20      (the transformer; same flags plus its own)
 """
 from __future__ import annotations
 
@@ -21,23 +22,30 @@ from .gru import GRURecommender
 from .sessions import load_sessions
 
 
-def main() -> None:
+def main(default_model: str = "gru") -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sessions_dir", type=Path)
     ap.add_argument("--k", type=int, default=20)
     ap.add_argument("--max-test-sessions", type=int, default=20_000)
     ap.add_argument("--max-train-sessions", type=int, help="train on a random sample (for quick trials)")
-    ap.add_argument("--emb-dim", type=int, default=64)
-    ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--model", choices=("gru", "sasrec"), default=default_model)
+    ap.add_argument("--emb-dim", type=int, default=64, help="size of each song's vector (also the transformer's width)")
+    ap.add_argument("--hidden", type=int, default=128, help="GRU only: size of the running summary")
+    ap.add_argument("--layers", type=int, default=2, help="transformer only: number of attention layers")
+    ap.add_argument("--heads", type=int, default=2, help="transformer only: attention heads per layer")
+    ap.add_argument("--dropout", type=float, default=0.2, help="transformer only")
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--max-epochs", type=int, default=5)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--threads", type=int, help="limit CPU threads (2 keeps a fanless laptop from overheating)")
     ap.add_argument("--num-sampled", type=int, default=2000, help="random negatives per step; 0 = score every song")
-    ap.add_argument("--out", type=Path, default=Path("reports/gru.json"))
-    ap.add_argument("--save-model", type=Path, default=Path("data/processed/models/gru.pt"))
+    ap.add_argument("--out", type=Path, help="default: reports/<model>.json")
+    ap.add_argument("--save-model", type=Path, help="default: data/processed/models/<model>.pt")
     args = ap.parse_args()
+    name = args.model
+    args.out = args.out or Path(f"reports/{name}.json")
+    args.save_model = args.save_model or Path(f"data/processed/models/{name}.pt")
 
     if args.threads:
         import torch
@@ -55,8 +63,14 @@ def main() -> None:
     print(f"train sessions: {len(train):,}   test sessions: {len(test):,}   songs: {vocab:,}", flush=True)
 
     started = time.time()
-    gru = GRURecommender(args.emb_dim, args.hidden, args.lr, args.batch_size, args.max_epochs,
-                         device=args.device, num_items=vocab, num_sampled=args.num_sampled, checkpoint=args.save_model).fit(train)
+    common = dict(lr=args.lr, batch_size=args.batch_size, max_epochs=args.max_epochs, device=args.device,
+                  num_items=vocab, num_sampled=args.num_sampled, checkpoint=args.save_model)
+    if name == "sasrec":
+        from .sasrec import SASRecRecommender
+
+        gru = SASRecRecommender(args.emb_dim, layers=args.layers, heads=args.heads, dropout=args.dropout, **common).fit(train)
+    else:
+        gru = GRURecommender(args.emb_dim, args.hidden, **common).fit(train)
     train_seconds = time.time() - started
     args.save_model.parent.mkdir(parents=True, exist_ok=True)
     gru.save(args.save_model)
@@ -66,18 +80,18 @@ def main() -> None:
     markov_scores = session_scores(MarkovNext().fit(train), test, args.k, args.max_test_sessions)
     results = {
         "_setup": {"train_sessions_used": len(train), "test_sessions": len(test), "k": args.k,
-                   "emb_dim": args.emb_dim, "hidden": args.hidden, "lr": args.lr, "batch_size": args.batch_size, "num_sampled": args.num_sampled,
+                   "model": name, "emb_dim": gru.emb_dim, "hidden": gru.hidden, **gru._extra_config(), "lr": args.lr, "batch_size": args.batch_size, "num_sampled": args.num_sampled,
                    "device": str(gru.device), "threads": args.threads, "train_seconds": round(train_seconds), "epochs": gru.history_},
-        "gru": {m: bootstrap_ci(v) for m, v in gru_scores.items()},
+        name: {m: bootstrap_ci(v) for m, v in gru_scores.items()},
         "markov": {m: bootstrap_ci(v) for m, v in markov_scores.items()},
-        "gru_minus_markov": {m: paired_diff_ci(gru_scores[m], markov_scores[m]) for m in (hit, mrr)},
+        f"{name}_minus_markov": {m: paired_diff_ci(gru_scores[m], markov_scores[m]) for m in (hit, mrr)},
     }
-    for name in ("gru", "markov"):
-        row = "  ".join(f"{m} {r['mean']:.4f} [{r['lo']:.4f}, {r['hi']:.4f}]" for m, r in results[name].items())
-        print(f"{name:<8} {row}")
+    for which in (name, "markov"):
+        row = "  ".join(f"{m} {r['mean']:.4f} [{r['lo']:.4f}, {r['hi']:.4f}]" for m, r in results[which].items())
+        print(f"{which:<8} {row}")
     for m in (hit, mrr):
-        d = results["gru_minus_markov"][m]
-        print(f"gru - markov on {m}: {d['mean']:+.4f} [{d['lo']:+.4f}, {d['hi']:+.4f}]")
+        d = results[f"{name}_minus_markov"][m]
+        print(f"{name} - markov on {m}: {d['mean']:+.4f} [{d['lo']:+.4f}, {d['hi']:+.4f}]")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=2))
     print(f"saved {args.out}")
