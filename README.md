@@ -135,7 +135,7 @@ This is what one would expect: Markov only looks at the last song, so the GRU's 
 
 The GRU's deficit is largest for niche listeners, in line with finding 2.
 
-**5. What made no difference:** how much training history a listener has. Listeners with 1 to 9, 10 to 29 and 30 or more training sittings all score within 0.015 of each other, and the blend's gain is the same (+0.014 to +0.016) in each. None of these models uses the listener's identity, so this is expected. Listeners with no training history score lower (blend 0.307), on a small group (4,694 predictions).
+**5. What made no difference:** how much training history a listener has. Listeners with 1 to 9, 10 to 29 and 30 or more training sittings all score within 0.016 of each other, and the blend's gain is the same (+0.014 to +0.016) in each. None of these models uses the listener's identity, so this is expected. Listeners with no training history score lower (blend 0.307), on a small group (4,694 predictions).
 
 The blend beats Markov in every slice examined; the gain ranges from +0.007 to +0.036.
 
