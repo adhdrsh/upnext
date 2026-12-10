@@ -18,12 +18,18 @@ from typing import Dict, Optional, Sequence
 import numpy as np
 
 
-def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessions: Optional[int] = None,
-                   seed: int = 0) -> Dict[str, np.ndarray]:
-    """Per-session hit@k and mrr@k. `model.recommend(prefix, k)` returns item ids, best first."""
+def sample_sessions(sessions: Sequence[np.ndarray], max_sessions: Optional[int] = None, seed: int = 0):
+    """The random sample of sittings that gets scored. Same seed, same sample, for every model."""
     if max_sessions is not None and len(sessions) > max_sessions:
         pick = np.random.default_rng(seed).choice(len(sessions), max_sessions, replace=False)
         sessions = [sessions[i] for i in pick]
+    return sessions
+
+
+def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessions: Optional[int] = None,
+                   seed: int = 0) -> Dict[str, np.ndarray]:
+    """Per-session hit@k and mrr@k. `model.recommend(prefix, k)` returns item ids, best first."""
+    sessions = sample_sessions(sessions, max_sessions, seed)
     hits = np.zeros(len(sessions))
     mrrs = np.zeros(len(sessions))
     # Models that can answer every prefix of a sitting in one pass (the neural

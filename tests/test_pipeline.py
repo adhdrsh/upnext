@@ -157,6 +157,28 @@ def test_gru_recommender_learns_and_matches_itself(tmp_path):
         assert rows[t - 1].tolist() == gru.recommend(sess[:t], 5).tolist()
     assert (rows >= 0).all()  # never recommends the padding slot
     # order carries signal in the synthetic data, so the GRU must clearly beat popularity
+    # save / load round trip gives the same answers
+    gru.save(tmp_path / "gru.pt")
+    again = GRURecommender.load(tmp_path / "gru.pt")
+    assert again.recommend_all(sess, 5).tolist() == rows.tolist()
+
+    # blend: weight 0 is the GRU exactly; recommend_all agrees with recommend; probabilities are sane
+    from upnext.blend import Blend, MarkovProbs, tune_weight
+
+    probs = gru.probabilities_all(sess)
+    assert probs.shape == (len(sess) - 1, gru.num_items_)
+    assert torch.allclose(probs.sum(-1), torch.ones(len(sess) - 1), atol=1e-4)
+    mk = MarkovProbs().fit(train)
+    ids, p = mk.lookup(int(train[0][0]))
+    assert ids.tolist() == sorted(ids.tolist()) and 0 < p.sum() <= 1.0 + 1e-5
+    assert [r.tolist() for r in Blend(gru, mk, 0.0).recommend_all(sess, 5)] == rows.tolist()
+    half = Blend(gru, mk, 0.5)
+    both = half.recommend_all(sess, 5)
+    for t in range(1, len(sess)):
+        assert both[t - 1].tolist() == half.recommend(sess[:t], 5).tolist()
+    by_weight = tune_weight(half, test[:50], k=5, grid=(0.0, 0.5))
+    assert abs(by_weight[0.0] - session_scores(gru, test[:50], k=5)["hit@5"].mean()) < 1e-9
+
     hit_gru = session_scores(gru, test, k=5)["hit@5"].mean()
     hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()
     assert hit_gru > hit_pop + 0.2

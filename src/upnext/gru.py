@@ -40,6 +40,19 @@ class GRUModel(nn.Module):
         return self.output(summaries)        # (B, L, hidden)  -> (B, L, V)
 
 
+def holdout_indices(n: int, seed: int = 0, val_share: float = 0.02, max_val: int = 5000):
+    """Which training sittings are held out for validation: (train indices, validation indices).
+
+    fit() uses exactly this split, so other code (the blend) can tune on the
+    same validation sittings the GRU never trained on.
+    """
+    import numpy as np
+
+    order = np.random.default_rng(seed).permutation(n)
+    n_val = min(max_val, max(1, int(n * val_share)))
+    return order[n_val:], order[:n_val]
+
+
 class GRURecommender:
     """Trains a GRUModel and exposes the same fit / recommend methods as the baselines.
 
@@ -145,10 +158,9 @@ class GRURecommender:
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
         self.num_items_ = max(self.num_items, int(max(int(s.max()) for s in sessions)) + 1)
-        order = rng.permutation(len(sessions))
-        n_val = min(self.max_val, max(1, int(len(sessions) * self.val_share)))
-        val = [sessions[i] for i in order[:n_val]]
-        train_idx = order[n_val:]
+        rng.permutation(len(sessions))  # holdout_indices draws the same permutation; keep rng in step with it
+        train_idx, val_idx = holdout_indices(len(sessions), self.seed, self.val_share, self.max_val)
+        val = [sessions[i] for i in val_idx]
 
         self.model_ = GRUModel(self.num_items_, self.emb_dim, self.hidden).to(self.device)
         optimizer = torch.optim.Adam(self.model_.parameters(), lr=self.lr)
@@ -211,6 +223,31 @@ class GRURecommender:
         scores = self.model_(items)[0, -1]
         scores[PAD] = float("-inf")
         return (scores.topk(k).indices - 1).cpu().numpy()
+
+    @torch.no_grad()
+    def probabilities_all(self, session) -> torch.Tensor:
+        """Probability of every song at every position of one sitting: (len - 1, num_items).
+
+        Row t-1 answers "given session[:t], how likely is each song next?".
+        Softmax turns the raw scores into probabilities that sum to 1, which is
+        what makes them comparable with the Markov model's probabilities.
+        """
+        items = (torch.as_tensor(session[:-1]) + 1).unsqueeze(0).to(self.device)
+        scores = self.model_(items)[0]
+        scores[:, PAD] = float("-inf")
+        return torch.softmax(scores, dim=-1)[:, 1:].cpu()  # drop the PAD column: column j is song j
+
+    @classmethod
+    def load(cls, path, device: str = "cpu") -> "GRURecommender":
+        """Rebuild a trained recommender from a file written by save()."""
+        saved = torch.load(path, map_location="cpu", weights_only=True)
+        rec = cls(saved["emb_dim"], saved["hidden"], device=device, num_items=saved["num_items"])
+        rec.num_items_ = saved["num_items"]
+        rec.model_ = GRUModel(rec.num_items_, rec.emb_dim, rec.hidden)
+        rec.model_.load_state_dict(saved["state"])
+        rec.model_.to(rec.device).eval()
+        rec.history_ = saved["history"]
+        return rec
 
     def save(self, path) -> None:
         torch.save({"state": self.model_.state_dict(), "num_items": self.num_items_, "emb_dim": self.emb_dim,

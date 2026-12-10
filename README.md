@@ -13,7 +13,8 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Evaluation with bootstrap confidence intervals | done |
 | Baselines: popularity, Markov, session co-occurrence | done |
 | Run on the real dump | done for the baselines (see below) |
-| GRU4Rec-style model | first attempt done; loses to Markov, not yet tuned |
+| GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
+| Markov + GRU blend | done; beats Markov by 0.014 |
 | SASRec-style transformer | not started |
 | Slice analysis (the project's own angle) | not started |
 | API and demo | not started |
@@ -54,6 +55,41 @@ GRU minus Markov on hit rate: -0.073 (paired interval -0.076 to -0.070). **The u
 Checked that this is not a scoring bug: on validation sittings from the training days, scored the same way, the GRU gets 0.299 and Markov 0.378. Markov also leads at every sitting length. The 0.365 printed during training is per prediction, not per sitting, so it is not comparable with the table.
 
 About 46% of next-song pairs in the test days were already seen in training, which is what Markov exploits by pure lookup.
+
+### GRU, tuned on a GPU
+
+Two further runs on a Kaggle GPU (`notebooks/train_gpu.ipynb`), both with exact softmax over all 100,000 songs instead of sampled negatives, up to 10 epochs with early stopping on validation hit rate. Same 20,000 test sittings.
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 | GRU minus Markov, hit rate (paired interval) |
+|---|---|---|---|---|
+| Markov | 0.337 | 0.331 to 0.342 | 0.229 | |
+| GRU, sampled softmax (above) | 0.264 | 0.259 to 0.269 | 0.187 | -0.073 (-0.076 to -0.070) |
+| GRU, exact softmax, embedding 64, hidden 128 | 0.298 | 0.293 to 0.303 | 0.212 | -0.039 (-0.042 to -0.036) |
+| GRU, exact softmax, embedding 128, hidden 256 | 0.307 | 0.302 to 0.312 | 0.212 | -0.030 (-0.032 to -0.027) |
+
+- **Exact softmax helped most:** +0.034 hit rate at the same model size.
+- **Doubling the model helped little:** +0.009 hit rate, nothing on MRR. It stopped early at epoch 7 (best at epoch 5) and overfits sooner.
+- **More epochs would not help:** validation hit rate flattened at about 0.40 (smaller model) and 0.41 (larger) while training loss kept falling.
+
+**Markov still beats the best GRU by 0.030**, and the interval excludes zero.
+
+### Markov + GRU blend
+
+Each candidate song is scored with `weight * P_markov + (1 - weight) * P_gru`, using the larger GRU. The weight was chosen on 5,000 validation sittings held out of GRU training (with a Markov table that had not seen them either): 0.6, though anything from 0.4 to 0.8 scores within 0.001 of it. Test sittings were not used to choose it.
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 | 95% interval |
+|---|---|---|---|---|
+| GRU (larger) | 0.307 | 0.302 to 0.312 | 0.212 | 0.207 to 0.216 |
+| Markov | 0.337 | 0.331 to 0.342 | 0.229 | 0.224 to 0.233 |
+| Blend, weight 0.6 | 0.351 | 0.346 to 0.356 | 0.236 | 0.231 to 0.240 |
+
+Blend minus Markov on hit rate: +0.014 (paired interval +0.013 to +0.016); on MRR: +0.007 (+0.006 to +0.008). **The blend is the best model so far, and the GRU adds something Markov lacks even though it loses alone.**
+
+Why it works: over the 171,170 individual predictions in those sittings, both models were right on 34.2%, only Markov on 5.3%, only the GRU on 3.5%, and neither on 57.0%. The GRU's hits are not a subset of Markov's. The blend does not capture all of that: it loses 3,551 predictions that one of the models had right and gains 1,035 that neither had.
+
+```bash
+.venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/gru_large.pt --max-val-sessions 5000
+```
 
 Limits of these numbers: the vocabulary cap and the song-id requirement keep only about 28% of plays in the window, so they describe popular, well-catalogued music; and the test period is three days.
 
@@ -129,6 +165,9 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/evaluate.py` | hit@K, MRR@K, bootstrap intervals |
 | `src/upnext/baselines.py` | the models a neural net has to beat |
 | `src/upnext/run_baselines.py` | fits and scores all baselines |
+| `src/upnext/gru.py`, `run_gru.py` | the GRU model; trains and scores it |
+| `src/upnext/blend.py`, `run_blend.py` | Markov + GRU blend; picks the weight and scores it |
+| `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |
 | `src/upnext/synth.py` | fake listens in the real format |
 
 ## Decisions still open
