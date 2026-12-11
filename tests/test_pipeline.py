@@ -371,3 +371,44 @@ def test_serve_ranks_as_the_evaluation_code_and_names_the_songs(tmp_path):
     with pytest.raises(ValueError):
         rec.recommend(ids, system="gru")
     assert rec.search("t1")[0]["track"].lower().startswith("t1")
+
+
+def test_api_endpoints(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from upnext.api import create_app
+    from upnext.sasrec import SASRecRecommender
+    from upnext.serve import Recommender
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=60, albums=20, days=30)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=6)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    model = SASRecRecommender(emb_dim=16, layers=1, heads=2, batch_size=64, max_epochs=1, device="cpu",
+                              log_every=0).fit(train)
+    vocab = pd.read_parquet(tmp_path / "sessions" / "vocab.parquet")
+    catalogue = vocab.assign(track=[f"Song {i}" for i in vocab["idx"]], artist=None)  # artist missing on purpose
+    rec = Recommender(model, train, catalogue, weight=0.3)
+    client = TestClient(create_app(rec))
+
+    health = client.get("/health").json()
+    assert health["status"] == "ok" and health["blend_weight"] == 0.3 and health["songs"] == len(vocab)
+
+    found = client.get("/songs", params={"q": "song 1", "limit": 3}).json()
+    assert 1 <= len(found) <= 3 and found[0]["artist"] is None
+    assert client.get("/songs", params={"q": ""}).status_code == 422
+
+    history = [vocab["item"][i] for i in train[0][:3]]
+    for system in ("blend", "markov", "transformer"):
+        r = client.post("/recommend", json={"history": history + ["nope"], "k": 5, "system": system})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["used"] == 3 and body["dropped"] == ["nope"] and len(body["results"]) == 5
+        assert [x["recording_id"] for x in body["results"]] == \
+            vocab["item"].to_numpy()[rec.ranked([rec.index[h] for h in history], 5, system)].tolist()
+    assert client.post("/recommend", json={"history": history, "system": "gru"}).status_code == 422
+    assert client.post("/recommend", json={"history": history, "k": 0}).status_code == 422
+    assert client.post("/recommend", json={"history": []}).json()["fallback"].startswith("popularity")

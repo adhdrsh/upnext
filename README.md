@@ -19,7 +19,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
-| API and demo | in progress (`docs/api_demo_plan.md`): song names and the serving recommender done; it ranks exactly as the evaluation code on 1,000 test prefixes |
+| API and demo | in progress (`docs/api_demo_plan.md`): song names, serving recommender and HTTP API done; the recommender ranks exactly as the evaluation code on 1,000 test prefixes; demo page next |
 
 ## First results on real data
 
@@ -353,6 +353,8 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
+For the models and the API add the extras: `.venv/bin/pip install -e ".[dev,models,serve]"`.
+
 ## Try the pipeline on fake data
 
 ```bash
@@ -416,6 +418,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/slices.py`, `run_slices.py` | per-prediction results and the slice comparison |
 | `src/upnext/catalogue.py` | song names for the vocabulary, for the API and demo |
 | `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
+| `src/upnext/api.py` | HTTP API: `/health`, `/songs`, `/recommend`; `python -m upnext.api` |
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |
 | `src/upnext/synth.py` | fake listens in the real format |
 

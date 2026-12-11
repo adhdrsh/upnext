@@ -114,7 +114,10 @@ class Recommender:
 
     def describe(self, ids: Sequence[int]) -> List[Dict]:
         rows = self.catalogue.iloc[list(ids)]
-        return [{"recording_id": r.item, "track": r.track, "artist": r.artist, "plays": int(r.plays)}
+        def text(v):  # a missing name reads back from Parquet as NaN
+            return v if isinstance(v, str) else None
+
+        return [{"recording_id": r.item, "track": text(r.track), "artist": text(r.artist), "plays": int(r.plays)}
                 for r in rows.itertuples()]
 
     def _annotate(self, ids, last: Optional[int], probs) -> List[Dict]:

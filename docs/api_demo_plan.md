@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **steps 1 and 2 done** (11 December 2026); steps 3 to 6 not started.
+Status: **steps 1 to 3 done** (11 December 2026); steps 4 to 6 not started.
 
 ## Why
 
@@ -41,6 +41,7 @@ Each step ends in a commit. A step is done when its check passes.
    - `GET /songs?q=...`: search the catalogue by track or artist, top 20 by plays.
    - `POST /recommend`: body `{"history": [recording ids], "k": 20, "system": "blend" | "markov" | "transformer"}`; returns the ranked songs with names, both probabilities and the seen-pair flag, plus any dropped ids.
    - Check: tests with FastAPI's test client on the synthetic data (`synth_sessions`) so they run without the real dump; the existing 15 tests still pass.
+   - *Done.* `src/upnext/api.py`, run with `.venv/bin/python -m upnext.api`. FastAPI 0.128 and uvicorn 0.39 install on Python 3.9 as the `serve` extra; httpx, for the test client, joined the `dev` extra. Requests are checked by the request model: `k` from 1 to 100, `system` one of the three, at most 1,000 ids; anything else is a 422. Interactive docs at `/docs`. The test builds a tiny synthetic transformer and checks every endpoint, including that `/recommend` returns the same list as `serve.ranked` for each system. All 18 tests pass. On the real models the service started in 11.5 seconds and answered all three endpoints. One thing the demo must explain: after "Creep" all three systems put "Creep" first, because replays count as correct in this study (README, "Decisions still open").
 4. **Demo page.** One static HTML page served by the API, no build step. Two modes:
    - *Build a sitting:* search songs, add them in order, see the next 20 from each system side by side, with the seen-pair flag shown.
    - *Replay a sitting:* step through a test sitting song by song and show where the real next song ranked under each system. Test sittings, because Markov was fitted on the training sittings and would look unfairly good on them. This is the slice analysis made visible: on seen pairs Markov usually ranks it higher, on unseen pairs only the transformer can.
@@ -50,7 +51,7 @@ Each step ends in a commit. A step is done when its check passes.
 
 ## Decisions to make before step 3
 
-- **FastAPI or the standard library.** FastAPI adds two dependencies but gives request checking and a docs page for free. Python here is 3.9, which current FastAPI supports. Recommended: FastAPI, as an optional extra so the study code does not need it.
+- **FastAPI or the standard library.** Settled in step 3: FastAPI, as the optional `serve` extra.
 - **Refit Markov at start-up or save it.** Settled in step 2: refit, 10 seconds.
 - **Which seed to serve.** Seed 0 is proposed because every seed-0 table describes it. Any seed would do: they differ by about 0.003.
 

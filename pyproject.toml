@@ -16,8 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]  # httpx: FastAPI's test client
 models = ["torch"]
+serve = ["fastapi", "uvicorn"]
 docs = ["reportlab<5"]  # 5.x needs Python 3.10+ but does not declare it, so pip would install it on 3.9
 
 [tool.setuptools.packages.find]
