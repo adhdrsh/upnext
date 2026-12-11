@@ -391,7 +391,8 @@ def test_api_endpoints(tmp_path):
                               log_every=0).fit(train)
     vocab = pd.read_parquet(tmp_path / "sessions" / "vocab.parquet")
     catalogue = vocab.assign(track=[f"Song {i}" for i in vocab["idx"]], artist=None)  # artist missing on purpose
-    rec = Recommender(model, train, catalogue, weight=0.3)
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")
+    rec = Recommender(model, train, catalogue, weight=0.3, test=test)
     client = TestClient(create_app(rec))
 
     health = client.get("/health").json()
@@ -412,3 +413,18 @@ def test_api_endpoints(tmp_path):
     assert client.post("/recommend", json={"history": history, "system": "gru"}).status_code == 422
     assert client.post("/recommend", json={"history": history, "k": 0}).status_code == 422
     assert client.post("/recommend", json={"history": []}).json()["fallback"].startswith("popularity")
+
+    assert "What plays next?" in client.get("/").text
+    # replay: each step's rank is where the real next song sits in that system's top 20
+    i = next(j for j, x in enumerate(test) if len(x) >= 3)
+    d = client.get("/replay", params={"sitting": i}).json()
+    s = test[i]
+    assert d["sitting"] == i and len(d["steps"]) == len(s) - 1
+    for t, step in enumerate(d["steps"], 1):
+        assert step["answer"]["recording_id"] == vocab["item"][s[t]]
+        assert step["answer_is_replay"] == (s[t] in s[:t])
+        for system, got in step["systems"].items():
+            top = rec.ranked(s[:t], 20, system).tolist()
+            assert got["rank"] == (top.index(s[t]) + 1 if s[t] in top else None)
+    assert sum(st["systems"]["blend"]["rank"] is not None for st in d["steps"]) == d["hits"]["blend"]
+    assert client.get("/replay", params={"sitting": len(test)}).status_code == 422

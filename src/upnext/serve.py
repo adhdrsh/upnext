@@ -30,8 +30,10 @@ MAX_HISTORY = 50  # the longest sitting the models were trained and scored on
 
 
 class Recommender:
-    def __init__(self, model, train: Sequence[np.ndarray], catalogue, weight: float, top: int = 100):
+    def __init__(self, model, train: Sequence[np.ndarray], catalogue, weight: float, top: int = 100,
+                 test: Optional[Sequence[np.ndarray]] = None):
         t = time.time()
+        self.test = list(test) if test is not None else []  # for the demo's replay; never used to choose anything
         self.model, self.weight, self.top = model, weight, top
         self.markov = MarkovNext().fit(train)          # ranking, as in the results tables
         self.markov_probs = MarkovProbs().fit(train)     # the blend's Markov term, as in run_blend and run_fresh
@@ -51,7 +53,8 @@ class Recommender:
         setup = json.loads(Path(blend_report).read_text())["_setup"]
         assert setup["model"] == Path(model_path).name, f"{blend_report} was tuned for {setup['model']}"
         rec = cls(load_model(model_path, device), load_sessions(Path(sessions_dir) / "train.parquet"),
-                  pd.read_parquet(catalogue_path), setup["weight"])
+                  pd.read_parquet(catalogue_path), setup["weight"],
+                  test=load_sessions(Path(sessions_dir) / "test.parquet"))
         rec.files = {"model": str(model_path), "blend_report": str(blend_report), "catalogue": str(catalogue_path)}
         return rec
 
@@ -131,6 +134,39 @@ class Recommender:
                         "p_model": float(probs[song]) if probs is not None else None,
                         "seen_pair": seen if last is not None else None})
         return out
+
+    def replay(self, sitting: Optional[int] = None, k: int = 20, show: int = 5, seed: Optional[int] = None) -> Dict:
+        """Step through a test sitting: at each song, where did each system rank the song that came next?
+
+        A rank of None means the answer was not in that system's top k (a miss, as in the evaluation).
+        With no sitting given, one with 5 to 15 songs is picked at random.
+        """
+        if not self.test:
+            raise ValueError("no test sittings loaded")
+        if sitting is None:
+            rng = np.random.default_rng(seed)
+            fits = [i for i, x in enumerate(self.test) if 5 <= len(x) <= 15]
+            sitting = int(rng.choice(fits))
+        if not 0 <= sitting < len(self.test):
+            raise ValueError(f"sitting must be between 0 and {len(self.test) - 1}")
+        s = self.test[sitting]
+        steps = []
+        for t in range(1, len(s)):
+            prefix, answer = s[:t], int(s[t])
+            probs = self._probs(prefix[-MAX_HISTORY:])
+            f_ids, _ = self.followers.lookup(prefix[-1])
+            step = {"heard": t, "answer": self.describe([answer])[0],
+                    "answer_seen_pair": bool(np.isin(answer, f_ids)),
+                    "answer_is_replay": bool(np.isin(answer, prefix)), "systems": {}}
+            for system in SYSTEMS:
+                ids = self.ranked(prefix, k, system, probs)
+                where = np.flatnonzero(ids == answer)
+                step["systems"][system] = {"rank": int(where[0]) + 1 if where.size else None,
+                                           "top": self._annotate(ids[:show], int(prefix[-1]), probs)}
+            steps.append(step)
+        hits = {sys_: sum(st["systems"][sys_]["rank"] is not None for st in steps) for sys_ in SYSTEMS}
+        return {"sitting": sitting, "of": len(self.test), "k": k, "songs": self.describe(s.tolist()),
+                "steps": steps, "hits": hits}
 
     def search(self, query: str, limit: int = 20) -> List[Dict]:
         """Songs whose track or artist contains the query (case ignored), most played first."""

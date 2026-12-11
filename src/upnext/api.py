@@ -1,5 +1,7 @@
 """HTTP API around the serving recommender (serve.py).
 
+    GET  /                           the demo page
+    GET  /replay?sitting=...         step through a test sitting with all three systems
     GET  /health                     what is loaded: model and report files, blend weight, catalogue size
     GET  /songs?q=...&limit=20       find songs by track or artist, most played first
     POST /recommend                  {"history": [recording ids], "k": 20, "system": "blend"}
@@ -16,6 +18,7 @@ from pathlib import Path
 from typing import List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .serve import MAX_HISTORY, Recommender
@@ -55,6 +58,19 @@ class RecommendResponse(BaseModel):
 def create_app(rec: Recommender) -> FastAPI:
     app = FastAPI(title="upnext", version="0.1.0",
                   description="Next-song recommendations from the study's frozen models (ListenBrainz, CC0).")
+
+    page = (Path(__file__).parent / "static" / "demo.html").read_text(encoding="utf-8")
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def demo():
+        return page
+
+    @app.get("/replay")
+    def replay(sitting: Optional[int] = Query(None, ge=0), seed: Optional[int] = None):
+        try:
+            return rec.replay(sitting, seed=seed)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     @app.get("/health")
     def health() -> dict:

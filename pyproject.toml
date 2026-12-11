@@ -24,5 +24,8 @@ docs = ["reportlab<5"]  # 5.x needs Python 3.10+ but does not declare it, so pip
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+upnext = ["static/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

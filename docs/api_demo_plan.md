@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **steps 1 to 3 done** (11 December 2026); steps 4 to 6 not started.
+Status: **steps 1 to 4 done** (11 December 2026); steps 5 and 6 not started.
 
 ## Why
 
@@ -46,6 +46,8 @@ Each step ends in a commit. A step is done when its check passes.
    - *Build a sitting:* search songs, add them in order, see the next 20 from each system side by side, with the seen-pair flag shown.
    - *Replay a sitting:* step through a test sitting song by song and show where the real next song ranked under each system. Test sittings, because Markov was fitted on the training sittings and would look unfairly good on them. This is the slice analysis made visible: on seen pairs Markov usually ranks it higher, on unseen pairs only the transformer can.
    - Check: open it in the browser, run both modes, screenshot for the README.
+   - *Done.* `src/upnext/static/demo.html`, served at `/` with no build step and no outside requests. Replay needed one endpoint beyond the three planned: `GET /replay?sitting=N` (random sitting of 5 to 15 songs if none is given), which ranks each step with the same `serve.ranked` the check covered. The page shows the measured hit rates on the untouched sittings (0.333, 0.339, 0.357) above any list, tags each song as a seen pair, new pair or replay, and in replay marks each system's rank of the real next song, or a dash for a miss. Song names are inserted as text, never as HTML. The test now also covers `/` and `/replay`: every step's rank matches `serve.ranked`. Tried in the browser on the real models: a 7-song replay takes about 0.07 seconds. Screenshots: `docs/img/demo_build.jpg`, `docs/img/demo_replay.jpg`.
+   - Seen while trying it: after "No Surprises" (Radiohead) then "One More Time" by ALPHA DRIVE ONE, Markov and the blend fill the list with ALPHA DRIVE ONE (seen pairs), while the transformer offers Radiohead songs that never followed that song in training (new pairs). One example, not evidence, but it is the slice finding in a form anyone can see.
 5. **Measure.** On the laptop CPU, two threads, as for the other runs: load time, memory after load, and latency (median and 95th percentile) of `/recommend` over the 1,000 prefixes from step 2, per system. Report in the README.
 6. **Write up.** README section and status row. The abstract and study guide are updated at the next checkpoint, not in this step.
 

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>upnext: what plays next?</title>
+<style>
+  :root {
+    --ink: #1c1c1e; --soft: #5f6368; --faint: #8a8f98; --line: #e3e5e8; --bg: #fafaf8; --card: #ffffff;
+    --markov: #b4532a; --transformer: #2f5d8a; --blend: #3d7a4f; --hit: #e8f3ea; --miss: #f6f6f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--soft); margin: 0 0 20px; max-width: 760px; }
+  .scores { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .score { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  .score b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .score span { display: block; font-size: 12px; color: var(--soft); }
+  .note { font-size: 13px; color: var(--soft); margin: 0 0 24px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .tabs button { border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--soft); cursor: pointer;
+                 border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .panel[hidden] { display: none; }
+  input, button.act { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--card); }
+  button.act { cursor: pointer; }
+  button.act:hover { border-color: var(--faint); }
+  .search { position: relative; max-width: 560px; }
+  .search input { width: 100%; }
+  .found { position: absolute; z-index: 5; left: 0; right: 0; background: var(--card); border: 1px solid var(--line);
+           border-radius: 6px; margin-top: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.08); max-height: 360px; overflow: auto; }
+  .found button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 12px; font: inherit; cursor: pointer; }
+  .found button:hover, .found button:focus { background: var(--bg); }
+  .meta { color: var(--faint); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; min-height: 34px; align-items: center; }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 6px 4px 12px; font-size: 14px; }
+  .chip button { border: 0; background: none; color: var(--faint); cursor: pointer; font-size: 15px; padding: 0 4px; }
+  .arrow { color: var(--faint); }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .col { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .col h3 { margin: 0 0 8px; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
+  .col h3 small { font-weight: 400; color: var(--soft); font-size: 12px; }
+  .col.markov h3 { color: var(--markov); } .col.transformer h3 { color: var(--transformer); } .col.blend h3 { color: var(--blend); }
+  ol.recs { margin: 0; padding: 0; list-style: none; }
+  ol.recs li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+  ol.recs li:first-child { border-top: 0; }
+  .rk { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
+  .t { font-weight: 500; } .a { color: var(--soft); }
+  .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+  .tag.seen { background: #f6e9e2; color: var(--markov); } .tag.new { background: #e4ecf5; color: var(--transformer); }
+  .tag.replay { background: #eee; color: var(--soft); }
+  .msg { font-size: 13px; color: var(--soft); margin: 4px 0 12px; }
+  .empty { color: var(--faint); padding: 24px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--soft); font-weight: 600; border-top: 0; background: var(--bg); }
+  td.r { text-align: center; font-variant-numeric: tabular-nums; width: 92px; }
+  td.r.hit { background: var(--hit); font-weight: 600; } td.r.miss { color: var(--faint); background: var(--miss); }
+  tr.step { cursor: pointer; } tr.step:hover td:not(.r) { background: var(--bg); }
+  tr.detail td { background: var(--bg); }
+  tr.total td { font-weight: 600; background: var(--bg); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .legend { font-size: 13px; color: var(--soft); margin: 10px 0 0; }
+  footer { margin-top: 40px; font-size: 12px; color: var(--faint); }
+</style>
+</head>
+<body>
+<main>
+  <h1>What plays next?</h1>
+  <p class="lede">Three systems from the upnext study guess the next song from the songs played so far in a listening sitting.
+    <b>Markov</b> looks only at the last song: what most often followed it in training.
+    The <b>transformer</b> reads the whole sitting. The <b>blend</b> mixes the two (30% Markov).</p>
+  <div class="scores" aria-label="Measured hit rate at 20">
+    <div class="score"><b>0.333</b><span>Markov</span></div>
+    <div class="score"><b>0.339</b><span>Transformer</span></div>
+    <div class="score"><b>0.357</b><span>Blend</span></div>
+  </div>
+  <p class="note">Hit rate at 20: how often the real next song is in the top 20. Measured on 111,571 test sittings
+    (4 to 6 December 2026) that no choice in the study had seen. A single list below says nothing about these numbers.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="build">Build a sitting</button>
+    <button role="tab" aria-selected="false" data-tab="replay">Replay a test sitting</button>
+  </div>
+
+  <section class="panel" id="build">
+    <div class="search">
+      <input id="q" type="search" placeholder="Search a song or artist, then pick one to add it" autocomplete="off" aria-label="Search songs">
+      <div class="found" id="found" hidden></div>
+    </div>
+    <div class="chips" id="chips"><span class="empty" style="padding:0">No songs yet. The lists start from the most played songs.</span></div>
+    <div class="msg" id="buildmsg"></div>
+    <div class="cols" id="cols"></div>
+    <p class="legend"><span class="tag seen">seen pair</span> followed the last song at least once in training: Markov's ground.
+      <span class="tag new">new pair</span> never did: only the transformer can propose it.
+      <span class="tag replay">replay</span> already in this sitting (replays count as correct in this study).</p>
+  </section>
+
+  <section class="panel" id="replay" hidden>
+    <div class="row">
+      <button class="act" id="random">Pick a random test sitting</button>
+      <span class="meta">or number</span>
+      <input id="sittingno" type="number" min="0" style="width:120px" aria-label="Sitting number">
+      <button class="act" id="load">Load</button>
+    </div>
+    <div class="msg" id="replaymsg">Each row asks: after the songs so far, where did each system rank the song that really came next?
+      A dash means it was not in the top 20. Click a row to see each system's top 5.</div>
+    <div id="replayout"></div>
+  </section>
+
+  <footer>Data: ListenBrainz listening logs (CC0), 22 November to 6 December 2026, the 100,000 most played recordings.
+    Song names are the spelling most often submitted, not a catalogue. API docs at <a href="/docs">/docs</a>.</footer>
+</main>
+
+<script>
+const SYSTEMS = [["markov", "Markov"], ["transformer", "Transformer"], ["blend", "Blend"]];
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
+  if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+  return r.json();
+}
+const name = (s) => [el("span", {class: "t"}, s.track || "(no title)"), " ", el("span", {class: "a"}, s.artist || "")];
+const pct = (p) => p == null ? "" : p === 0 ? "0%" : (p >= 0.001 ? (100 * p).toFixed(1) + "%" : "<0.1%");
+
+// ---- tabs
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll(".panel").forEach((p) => p.hidden = p.id !== b.dataset.tab);
+}));
+
+// ---- build a sitting
+const sitting = [];
+let searchTimer;
+$("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); });
+$("q").addEventListener("keydown", (e) => { if (e.key === "Escape") $("found").hidden = true; });
+document.addEventListener("click", (e) => { if (!e.target.closest(".search")) $("found").hidden = true; });
+async function search() {
+  const q = $("q").value.trim();
+  if (!q) { $("found").hidden = true; return; }
+  const songs = await api(`/songs?q=${encodeURIComponent(q)}&limit=12`);
+  $("found").replaceChildren(...(songs.length ? songs.map((s) => el("button", {onclick: () => add(s)}, name(s),
+      el("div", {class: "meta"}, `${s.plays.toLocaleString()} plays · ${s.recording_id.slice(0, 8)}`)))
+    : [el("div", {class: "empty", style: "padding:10px 12px"}, "Not among the 100,000 most played recordings.")]));
+  $("found").hidden = false;
+}
+function add(s) { sitting.push(s); $("q").value = ""; $("found").hidden = true; $("q").focus(); refresh(); }
+function chips() {
+  if (!sitting.length) return [el("span", {class: "empty", style: "padding:0"}, "No songs yet. The lists start from the most played songs.")];
+  return sitting.flatMap((s, i) => [i ? el("span", {class: "arrow"}, "→") : null,
+    el("span", {class: "chip"}, s.track, el("span", {class: "a"}, " · " + (s.artist || "")),
+      el("button", {title: "Remove", "aria-label": `Remove ${s.track}`, onclick: () => { sitting.splice(i, 1); refresh(); }}, "×"))]);
+}
+async function refresh() {
+  $("chips").replaceChildren(...chips().filter(Boolean));
+  const history = sitting.map((s) => s.recording_id);
+  const inSitting = new Set(history);
+  const outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys})));
+  $("buildmsg").textContent = outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
+    : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "";
+  $("cols").replaceChildren(...outs.map((o, j) => el("div", {class: `col ${SYSTEMS[j][0]}`},
+    el("h3", {}, SYSTEMS[j][1], el("small", {}, "top 10")),
+    el("ol", {class: "recs"}, o.results.map((r) => el("li", {},
+      el("span", {class: "rk"}, r.rank),
+      el("div", {}, name(r),
+        r.seen_pair === true ? el("span", {class: "tag seen"}, "seen pair") : r.seen_pair === false ? el("span", {class: "tag new"}, "new pair") : null,
+        inSitting.has(r.recording_id) ? el("span", {class: "tag replay"}, "replay") : null,
+        el("div", {class: "meta"}, r.p_model == null ? `${r.plays.toLocaleString()} plays`
+          : `Markov ${pct(r.p_markov)} · transformer ${pct(r.p_model)}`))))))));
+}
+
+// ---- replay a test sitting
+$("random").addEventListener("click", () => replay(""));
+$("load").addEventListener("click", () => replay($("sittingno").value));
+async function replay(n) {
+  $("replayout").replaceChildren(el("div", {class: "empty"}, "Scoring every step…"));
+  let d;
+  try { d = await api(`/replay${n === "" ? "" : "?sitting=" + encodeURIComponent(n)}`); }
+  catch (e) { $("replayout").replaceChildren(el("div", {class: "empty"}, e.message)); return; }
+  $("sittingno").value = d.sitting;
+  const rows = [];
+  d.steps.forEach((st, i) => {
+    const prev = d.songs[i];
+    const detail = el("tr", {class: "detail", hidden: ""}, el("td", {colspan: 5},
+      el("div", {class: "cols"}, SYSTEMS.map(([sys, label]) => el("div", {class: `col ${sys}`},
+        el("h3", {}, label, el("small", {}, "top 5")),
+        el("ol", {class: "recs"}, st.systems[sys].top.map((r) => el("li", {}, el("span", {class: "rk"}, r.rank),
+          el("div", {}, name(r), r.recording_id === st.answer.recording_id ? el("span", {class: "tag seen", style: "background:var(--hit);color:var(--blend)"}, "the real next song") : null)))))))));
+    rows.push(el("tr", {class: "step", onclick: () => detail.hidden = !detail.hidden},
+      el("td", {}, el("div", {class: "meta"}, `after ${st.heard} song${st.heard > 1 ? "s" : ""}, last: ${prev.track || ""}`),
+        name(st.answer),
+        st.answer_seen_pair ? el("span", {class: "tag seen"}, "seen pair") : el("span", {class: "tag new"}, "new pair"),
+        st.answer_is_replay ? el("span", {class: "tag replay"}, "replay") : null),
+      ...SYSTEMS.map(([sys]) => { const r = st.systems[sys].rank;
+        return el("td", {class: `r ${r ? "hit" : "miss"}`}, r ? `#${r}` : "–"); }),
+      el("td", {class: "r meta"}, "▸")), detail);
+  });
+  const n_ = d.steps.length;
+  rows.push(el("tr", {class: "total"}, el("td", {}, `In the top 20, out of ${n_} next songs`),
+    ...SYSTEMS.map(([sys]) => el("td", {class: "r"}, `${d.hits[sys]} / ${n_}`)), el("td", {})));
+  $("replayout").replaceChildren(el("p", {class: "meta"}, `Test sitting ${d.sitting.toLocaleString()} of ${d.of.toLocaleString()}, starting with `,
+      el("span", {}, name(d.songs[0]))),
+    el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "The song that really came next"),
+      ...SYSTEMS.map(([, label]) => el("th", {style: "text-align:center"}, label)), el("th", {}))),
+      el("tbody", {}, rows)));
+}
+
+refresh();
+</script>
+</body>
+</html>
