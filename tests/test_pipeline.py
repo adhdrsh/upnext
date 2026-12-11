@@ -521,3 +521,64 @@ def test_resolver_rules_in_order(tmp_path):
     table = res.rules_for_all_recordings().set_index("item")
     assert table.loc["x2", "rule"] == "same name" and table.loc["r", "rule"] == "artist"
     assert table.loc["z", "rule"] == "unknown" and table.loc["y", "idx"] == vocab["y"]
+
+
+def test_context_keeps_unknown_songs_without_changing_the_questions(tmp_path):
+    from upnext.context import build
+
+    rows = [  # (user, ts, recording id, msid, track, artist); x and y are known, u1..u3 are not
+        ("a", 0, "u1", "m1", "One", "Band"), ("a", 60, "x", "m2", "X", "Band"), ("a", 120, "u2", "m3", "Two", "Nobody"),
+        ("a", 180, "y", "m4", "Y", "Band"), ("a", 240, "x", "m2", "X", "Band"), ("a", 240, "y", "m4", "Y", "Band"),
+        ("a", 300, "u3", "m5", "Three", "Band"),  # after the last known song: nothing is asked after it
+        ("b", 0, "x", "m2", "X", "Band"), ("b", 60, "y", "m4", "Y", "Band"),
+        ("c", 9000, "x", "m2", "X", "Band"), ("c", 9060, "u3", "m5", "Three", "Band"), ("c", 9120, "y", "m4", "Y", "Band"),
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "recording_msid", "track", "artist"]).to_parquet(
+        listens / "0.parquet")
+    sessions = tmp_path / "sessions"
+    build_sessions(listens, sessions, min_plays=2, split_ts=5000)
+    stats = build(listens, sessions, tmp_path / "context")
+    assert stats["train_known_songs_differ"] == 0 and stats["test_known_songs_differ"] == 0
+    assert stats["train"]["unknown_plays"] == 2 and stats["test"]["unknown_plays"] == 1
+
+    ctx = pd.read_parquet(tmp_path / "context" / "train.parquet")
+    a = ctx[ctx["session_id"] == ctx["session_id"].min()]
+    assert a["item"].tolist()[:4] == ["u1", "x", "u2", "y"] and "u3" not in a["item"].tolist()
+    ref = pd.read_parquet(sessions / "train.parquet")
+    for sid, g in ctx.dropna(subset=["idx"]).groupby("session_id"):  # the known songs are the study's, in order
+        assert g.sort_values("pos")["idx"].tolist() == ref[ref["session_id"] == sid].sort_values("pos")["item_idx"].tolist()
+
+
+def test_standin_rules_build_the_history():
+    from upnext.standin import resolved
+
+    idx = np.array([-1, 0, -1, 1, -1])
+    rule_of = ["artist", "known", "same name", "known", "unknown"]
+    standin = np.array([5, -1, 7, -1, -1])
+    assert resolved(idx, rule_of, standin, "drop")[0].tolist() == [0, 1]
+    assert resolved(idx, rule_of, standin, "name")[0].tolist() == [0, 7, 1]
+    songs, kind, which = resolved(idx, rule_of, standin, "artist")
+    assert songs.tolist() == [5, 0, 7, 1] and kind.tolist() == [2, 0, 1, 0] and which.tolist() == [0, 1, 2, 3]
+
+
+def test_transformer_reads_replaced_song_vectors_causally():
+    torch = pytest.importorskip("torch")
+    from upnext.sasrec import SASRecRecommender
+    from upnext.standin import transformer_probs
+
+    torch.manual_seed(0)
+    rec = SASRecRecommender(16, 16, device="cpu", num_items=10, layers=1, heads=2)
+    rec.num_items_ = 10
+    rec.model_ = rec._build_model().eval()
+    seq = np.array([3, 1, 4, 1, 5])
+    plain = transformer_probs(rec, seq)
+    assert torch.allclose(plain, rec.probabilities_all(np.append(seq, 0)))  # the study's own computation
+    own = rec.model_.embedding.weight[torch.as_tensor(seq + 1)].detach().clone()
+    mask = np.array([False, False, True, False, False])
+    assert torch.allclose(transformer_probs(rec, seq, mask, own), plain)  # a song's own vector changes nothing
+    other = own.clone()
+    other[2] = torch.randn(16)
+    swapped = transformer_probs(rec, seq, mask, other)
+    assert torch.allclose(swapped[:2], plain[:2]) and not torch.allclose(swapped[2:], plain[2:])

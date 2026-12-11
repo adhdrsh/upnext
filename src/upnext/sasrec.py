@@ -49,12 +49,20 @@ class SASRecModel(nn.Module):
         self.norm = nn.LayerNorm(dim)
         self.output = nn.Linear(dim, num_items + 1)
 
-    def states(self, items: torch.Tensor) -> torch.Tensor:
-        """One vector per position, built only from that song and the ones before it: (B, L) -> (B, L, dim)."""
+    def states(self, items: torch.Tensor, replace=None) -> torch.Tensor:
+        """One vector per position, built only from that song and the ones before it: (B, L) -> (B, L, dim).
+
+        replace: optional (mask (B, L), vectors (B, L, dim)). Where mask is True, the input song vector
+        is swapped for the given one (an artist's average song vector, all-songs plan step 3).
+        """
         length = items.shape[1]
         # Sittings here have at most 50 plays. A longer one reuses the last position vector.
         where = torch.arange(length, device=items.device).clamp(max=self.max_len - 1)
-        x = self.dropout(self.embedding(items) + self.position(where))
+        x = self.embedding(items)
+        if replace is not None:
+            mask, vectors = replace
+            x = torch.where(mask.unsqueeze(-1), vectors, x)
+        x = self.dropout(x + self.position(where))
         # The causal mask: True means "may NOT look". Position t may look at 0..t,
         # never at t+1 onwards, otherwise the model could read the answer.
         # Padding sits at the END of a sitting, so real positions never see it,

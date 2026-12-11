@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **steps 1 and 2 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+Status: **steps 1 and 2 done; step 3 measured on validation, test predictions written, test not yet run** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -51,6 +51,28 @@ Goal: a history can contain any song, given as a recording id or as track and ar
    - **artist stand-in, most played:** replace each with its artist's most played known song;
    - **artist stand-in, mean embedding:** for the transformer only, use the average embedding of the artist's known songs. This needs a small change to how the model reads its input.
    The rule is chosen on validation sittings. Then it is confirmed once on a test sample, with the predictions written down and committed first, as for the untouched sittings. If no stand-in beats dropping, the service keeps dropping and the plan says so.
+   - *Sittings with unknown songs kept.* `src/upnext/context.py` writes `data/processed/context/` (287 MB). It holds the same 573,188 training and 131,571 test sittings as today, with their 2,958,504 and 680,761 unknown plays back in place. 61% of training sittings had at least one. The known songs of every sitting equal `train.parquet` and `test.parquet` exactly; the build checks this and stops if not.
+     - Two details had to match `sessions.py`. Plays with the same timestamp have no defined order there, so their order is taken from the existing files (118,372 plays). A tie at the 50-song cut also decides which song was kept (1,121 plays dropped).
+   - *Scorer.* `src/upnext/standin.py`. The questions are the study's own: every known song after the first in a sitting. Only the history changes. As in the service, it is cut to the last 50 songs, and the blend uses the service's weight, 0.3, with the seed-0 transformer. The transformer can now take a replacement input vector (`SASRecModel.states(..., replace=...)`), which the mean-vector rule needs. Resolution uses only the training window's name index.
+   - *Check passed.* With "drop", the blend scores 0.40256 on the 5,000 validation sittings. That is exactly the blend report's validation score at weight 0.3, and the transformer alone matches its weight-0 score too.
+   - **Validation result (5,000 sittings, 43,919 questions; `reports/standin_val.json`).** Of their 73,581 plays, 323 unknown plays matched a known song by name, 14,155 got an artist stand-in, and 10,184 stayed unknown. 20,715 questions had a stand-in somewhere in their history. Hit@20 per sitting, with the paired difference from "drop" and its 95% interval:
+
+     | Rule | Markov | Transformer | Blend |
+     |---|---|---|---|
+     | drop (today) | 0.3783 | 0.3781 | 0.4026 |
+     | name | 0.3790 (+0.0007, +0.0001 to +0.0015) | 0.3783 (+0.0002, −0.0004 to +0.0009) | 0.4031 (+0.0006, −0.0002 to +0.0014) |
+     | artist, most played | 0.3550 (−0.0233, −0.0274 to −0.0194) | 0.3621 (−0.0160, −0.0199 to −0.0121) | 0.3846 (−0.0180, −0.0219 to −0.0141) |
+     | artist, mean vector | 0.3550 (as above) | 0.3711 (−0.0070, −0.0105 to −0.0036) | 0.3940 (−0.0086, −0.0122 to −0.0050) |
+
+   - **Reading.** Artist stand-ins hurt every system. The damage is largest right after the unknown song: on the 7,996 questions that come straight after an unknown play, Markov falls from 0.184 to 0.096, because the stand-in is usually not what was playing. The mean vector halves the transformer's loss but does not remove it. Same-name matches help very slightly, which fits their being the same song under another id; for the blend the gain is within noise.
+   - **Rule chosen:** "name". The service uses same-name matches as the song and drops songs known only by their artist, saying so in the response. Artist stand-ins are not used.
+   - **Predictions for the one test run, fixed before it** (the study's 20,000-sitting test sample, blend at weight 0.3; run with `--split test --out reports/standin_test.json`):
+     1. With "drop", the blend's test hit@20 equals the blend report's exactly (`_check.equal` is true).
+     2. Artist stand-ins, most played, lower the blend's hit@20: the paired difference from "drop" and its whole 95% interval are below 0.
+     3. Artist stand-ins, mean vector, also lower it: the difference and its whole interval are below 0.
+     4. For the transformer, the mean vector loses less than the most-played stand-in: its difference from "drop" is the larger (less negative) of the two.
+     5. "name" changes the blend's hit@20 by between −0.002 and +0.003 (the point estimate).
+     If 2 or 3 fails, the service still drops artist-only songs, and this plan reports the failure as it is.
 4. **Service.** `serve.py` and `/recommend` accept `{"recording_id": ...}` or `{"track": ..., "artist": ...}` items and report the resolution of each. `/songs` searches all 2.1 million recordings and marks which ones can be recommended. The demo shows unknown songs in the sitting with their resolution. Repeat `check_serve.py` on known songs to show nothing changed for them; add tests for each resolution path.
 
 Done when the service accepts any song, says what it did with it, and the README reports whether stand-ins help, with numbers.

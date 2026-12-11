@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. On validation, artist stand-ins for unknown songs lower every system (blend −0.018 hit@20) and same-name matches barely help; test run pending, predictions committed first |
 
 ## First results on real data
 
@@ -472,6 +472,8 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/catalogue.py` | song names for the vocabulary, for the API and demo |
 | `src/upnext/names.py` | a name index for all 2.1 million songs heard in training: text keys and artists, for looking up any song |
 | `src/upnext/resolve.py` | resolves any song (id or text) to a known song, a same-name match, an artist stand-in or unknown |
+| `src/upnext/context.py` | the same sittings with unknown songs kept in place, checked against `train.parquet` / `test.parquet` |
+| `src/upnext/standin.py` | scores dropping unknown songs against same-name matches and artist stand-ins |
 | `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
 | `src/upnext/api.py` | HTTP API: `/health`, `/songs`, `/recommend`, `/replay`; `python -m upnext.api` |
 | `src/upnext/static/demo.html` | the demo page, served at `/` |
