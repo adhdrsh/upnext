@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **planned, not started** (11 December 2026).
+Status: **step 1 done** (11 December 2026); steps 2 to 6 not started.
 
 ## Why
 
@@ -28,6 +28,7 @@ The GRU and the GRU blend are left out: the transformer blend beats the GRU blen
 Each step ends in a commit. A step is done when its check passes.
 
 1. **Catalogue.** `scripts/build_catalogue.py`: for each of the 100,000 vocabulary recordings, the most frequent (track, artist) among its training-period listens, plus its play count. Check: every vocabulary id has a row; report how many have no name (expected few, because the vocabulary requires a recording id).
+   - *Done.* Built as `src/upnext/catalogue.py` rather than a script, so it can be tested. It counts plays exactly as `sessions.py` does and refuses to save if any count differs from `vocab.parquet`; none did. All 100,000 recordings have a track and an artist. 86,868 arrive with a single spelling, and for the other 13,132 the chosen spelling covers a median of 96% of plays. 119 recordings have no spelling with half their plays, mostly long titles credited to several artists. 3,148 recordings share their (track, artist) name with another recording, so song search in step 3 must show more than the name: plays, and the recording id on request. Takes 6 seconds.
 2. **One recommender object.** `src/upnext/serve.py`: loads the transformer, fits or loads Markov, loads the catalogue, and answers `recommend(history_ids, k, system)`. Rules:
    - Unknown recording ids are dropped and listed back, not an error.
    - Only the last 50 songs are used, the longest sitting the models were trained on.

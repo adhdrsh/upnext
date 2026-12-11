@@ -297,3 +297,29 @@ def test_fresh_rows_match_fresh_sessions():
     meta = pd.DataFrame({"user": [f"u{i % 7}" for i in range(300)], "items": items})
     assert [r[0] for r in fresh_rows(meta, 50)["items"]] == [int(s[0]) for s in fresh_sessions(items, used=50)]
     assert [r[0] for r in sample_rows(meta, 50)["items"]] == [int(s[0]) for s in sample_sessions(items, 50)]
+
+
+def test_catalogue_names_each_song_by_its_usual_spelling(tmp_path):
+    from upnext.catalogue import build
+
+    rows = [  # (user, ts, recording, track, artist)
+        ("a", 10, "x", "Song X", "Band"), ("b", 20, "x", "Song X", "Band"), ("c", 30, "x", "song x", "band"),
+        ("a", 10, "x", "song x", "band"),  # the same play submitted twice: counts once
+        ("a", 40, "y", None, None), ("b", 50, "y", "Song Y", "Solo"),  # a name beats no name
+        ("c", 60, "z", "Zed", "Q"),
+        ("a", 5, "x", "Too Early", "Band"),  # before --since: not counted
+        ("a", 900, "x", "Test Period", "Band"),  # after the split: not counted
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "track", "artist"]).assign(
+        recording_msid="m").to_parquet(listens / "0.parquet")
+    sessions = tmp_path / "sessions"
+    build_sessions(listens, sessions, min_plays=1, split_ts=500, since=10)
+    stats = build(listens, sessions, tmp_path / "catalogue.parquet", since=10)
+    cat = pd.read_parquet(tmp_path / "catalogue.parquet").set_index("item")
+    assert stats["recordings"] == 3 and stats["count_mismatch"] == 0
+    assert tuple(cat.loc["x", ["track", "artist", "plays", "spellings"]]) == ("Song X", "Band", 3, 2)
+    assert cat.loc["y", "track"] == "Song Y" and cat.loc["z", "artist"] == "Q"
+    with pytest.raises(ValueError, match="time window"):  # the wrong --since no longer matches the counts
+        build(listens, sessions, tmp_path / "other.parquet", since=None)
