@@ -18,7 +18,7 @@ import pandas as pd
 from .baselines import MarkovNext
 from .blend import Blend, MarkovProbs
 from .sasrec import load_model
-from .slices import SLICES, load_sessions_with_meta, question_outcomes, sample_rows, slice_table, tag_questions
+from .slices import SLICES, fresh_rows, load_sessions_with_meta, question_outcomes, sample_rows, slice_table, tag_questions
 
 
 def main() -> None:
@@ -27,6 +27,8 @@ def main() -> None:
     ap.add_argument("model", type=Path)
     ap.add_argument("--k", type=int, default=20)
     ap.add_argument("--max-test-sessions", type=int, default=20_000)
+    ap.add_argument("--fresh", action="store_true",
+                    help="score the test sittings outside that sample instead (docs/fresh_test_plan.md)")
     ap.add_argument("--weight", type=float, help="blend weight; default: the one saved in --blend-report")
     ap.add_argument("--blend-report", type=Path, default=Path("reports/blend.json"))
     ap.add_argument("--cache", type=Path, default=Path("data/processed/questions.parquet"))
@@ -35,7 +37,8 @@ def main() -> None:
 
     weight = args.weight if args.weight is not None else json.loads(args.blend_report.read_text())["_setup"]["weight"]
     train = pd.read_parquet(args.sessions_dir / "train.parquet").sort_values(["session_id", "pos"])
-    sittings = sample_rows(load_sessions_with_meta(args.sessions_dir / "test.parquet"), args.max_test_sessions)
+    meta = load_sessions_with_meta(args.sessions_dir / "test.parquet")
+    sittings = fresh_rows(meta, args.max_test_sessions) if args.fresh else sample_rows(meta, args.max_test_sessions)
     num_items = len(pd.read_parquet(args.sessions_dir / "vocab.parquet", columns=["idx"]))
     print(f"test sittings scored: {len(sittings):,}   blend weight: {weight}", flush=True)
 
@@ -44,6 +47,8 @@ def main() -> None:
     if args.cache.exists():
         q = pd.read_parquet(args.cache)
         assert seq in q.columns, f"{args.cache} was built for another model; pass a different --cache"
+        expected = int(sum(len(x) - 1 for x in sittings["items"]))
+        assert len(q) == expected, f"{args.cache} holds {len(q):,} questions, these sittings have {expected:,}; pass a different --cache"
         print(f"read {len(q):,} cached questions from {args.cache}", flush=True)
     else:
         bounds = np.flatnonzero(np.diff(train["session_id"].to_numpy())) + 1
@@ -57,7 +62,8 @@ def main() -> None:
 
     q = tag_questions(q, sittings, train, num_items)
     overall = q.groupby("sitting")[list(models)].mean().mean()
-    results = {"_setup": {"model": args.model.name, "kind": seq, "k": args.k, "weight": weight, "sittings": int(len(sittings)),
+    results = {"_setup": {"model": args.model.name, "kind": seq, "k": args.k, "weight": weight, "fresh": args.fresh,
+                          "sittings": int(len(sittings)),
                           "questions": int(len(q)), "taste_cuts_share_of_plays_in_top_10000": q.attrs["taste_cuts"],
                           "overall": {n: float(overall[n]) for n in models}}}
     print("overall  " + "  ".join(f"{n} {overall[n]:.4f}" for n in models))

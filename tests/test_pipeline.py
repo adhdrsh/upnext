@@ -287,3 +287,13 @@ def test_fresh_sessions_are_exactly_the_ones_never_sampled():
     assert used_ids | set(fresh_ids) == set(range(500))
     assert fresh_ids == sorted(fresh_ids)                  # file order, so the result does not depend on the sample
     assert fresh_sessions(sessions, used=500) == []
+
+
+def test_fresh_rows_match_fresh_sessions():
+    """The slice table and the fresh scorer must look at the same sittings, in the same order."""
+    from upnext.slices import fresh_rows, sample_rows
+
+    items = [np.array([i, i + 1, i + 2]) for i in range(300)]
+    meta = pd.DataFrame({"user": [f"u{i % 7}" for i in range(300)], "items": items})
+    assert [r[0] for r in fresh_rows(meta, 50)["items"]] == [int(s[0]) for s in fresh_sessions(items, used=50)]
+    assert [r[0] for r in sample_rows(meta, 50)["items"]] == [int(s[0]) for s in sample_sessions(items, 50)]

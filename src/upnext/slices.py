@@ -42,6 +42,15 @@ def sample_rows(meta: pd.DataFrame, max_sessions: int, seed: int = 0) -> pd.Data
     return meta.reset_index(drop=True)
 
 
+def fresh_rows(meta: pd.DataFrame, used: int = 20_000, seed: int = 0) -> pd.DataFrame:
+    """The sittings `sample_rows(meta, used, seed)` did not pick, in file order: `evaluate.fresh_sessions` for this table."""
+    if len(meta) <= used:
+        return meta.iloc[:0].reset_index(drop=True)
+    picked = np.zeros(len(meta), dtype=bool)
+    picked[np.random.default_rng(seed).choice(len(meta), used, replace=False)] = True
+    return meta[~picked].reset_index(drop=True)
+
+
 def question_outcomes(blend, markov, sessions: Sequence[np.ndarray], weight: float, k: int = 20,
                       progress_every: int = 0, seq: str = "gru") -> pd.DataFrame:
     """One row per question: sitting number, position, last song, right answer, and a 0/1 hit per model.

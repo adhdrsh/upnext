@@ -65,3 +65,24 @@ No prediction is made for the Markov + transformer blend's MRR against Markov. A
 ## Later: a new time period
 
 ListenBrainz publishes daily dumps. Dumps after 7 December would give sittings from days no model or decision has touched. They could be scored with the same frozen models and the same vocabulary, with songs outside the vocabulary handled as now. That would test time as well as sample reuse. It needs a download and a session build, so it is a separate step.
+
+## Addendum, 11 December 2026: slices on the untouched sittings
+
+Written and committed before any slice is computed on the untouched sittings. The headline run above did not include slices. This addendum runs the same slice analysis (`run_slices --fresh`) on the same 111,571 sittings for the larger GRU with its blend (weight 0.6), and for the width-128 transformer, seeds 0, 1 and 2, each with its blend (weights 0.3, 0.4, 0.2). Models, weights, slice definitions and cut points are unchanged.
+
+Each prediction passes if its paired 95% interval is on the predicted side of zero. The transformer predictions must hold for each seed separately. They are the slice findings that held in all three seeds on the used sample (README, "Where the transformer differs from Markov").
+
+| # | Prediction | Basis on the used 20,000 |
+|---|---|---|
+| S1 | Transformer beats Markov on pairs never seen in training | +0.055 to +0.057 |
+| S2 | Transformer is behind Markov on pairs seen in training | -0.062 to -0.072 |
+| S3 | Transformer is behind Markov when 1 song has been heard | -0.008 to -0.011 |
+| S4 | Transformer beats Markov when 10 or more songs have been heard | +0.021 to +0.024 |
+| S5 | Transformer blend beats Markov in every one of the 25 slice labels | smallest gap +0.011 |
+| S6 | GRU blend beats Markov in every one of the 25 slice labels | smallest gap +0.007 |
+| S7 | GRU is behind Markov on seen pairs and ahead on unseen pairs | -0.151; +0.030 |
+| S8 | Transformer beats the GRU in every songs-heard band (1, 2 to 4, 5 to 9, 10 or more), and its lead varies by less than 0.01 across the four bands | +0.033 to +0.040 in every band, range at most 0.006 |
+
+No prediction for the transformer against Markov on answers ranked below 10,000. It was -0.003, +0.000 and -0.002 across seeds and is read as level. The other slices (listener taste, training history, replays, sitting length, answer popularity above rank 10,000) are reported as they come out.
+
+S8 has no interval of its own: the band-to-band range is a description. Each band's transformer-minus-GRU difference gets a paired interval, as the S1 to S7 gaps do.
