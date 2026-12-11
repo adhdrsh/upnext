@@ -50,7 +50,8 @@ ABSTRACT = [
     "transformer gives the best hit rate, 0.361 in every seed. The transformer scores 0.055 to 0.058 on the 54% "
     "of transitions never seen in training, where Markov scores zero, and its lead grows with how much of the "
     "session it has seen. Scored once more on 111,571 test sessions no earlier decision had seen, with seven "
-    "predictions fixed in advance, every comparison held. The published finding holds for the GRU but, "
+    "overall and eight per-slice predictions fixed in advance, every one held, though the lead late in a "
+    "session came out slightly smaller. The published finding holds for the GRU but, "
     "narrowly, not for the transformer.",
 ]
 
