@@ -1,0 +1,123 @@
+# Plan: making the recommender work for all songs
+
+Status: **planned, not started** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+
+## Why
+
+The models know only the 100,000 most-played recordings of the training period. Everything else is invisible to them: as input, an unknown song is dropped from the history; as output, it can never be recommended. The demo makes this obvious, because most songs a person types in are not there.
+
+## How big the gap is
+
+Measured on the extracted listens, duplicates removed (11 December 2026):
+
+| | Training window (22 Nov to 3 Dec) | Test window (4 to 6 Dec) |
+|---|---|---|
+| Plays | 19,989,862 | 4,642,327 |
+| Plays with a recording id | 15,126,734 (76%) | 3,349,475 (72%) |
+| Plays of the 100,000 known songs | 9,272,405 (46%) | 1,980,512 (43%) |
+| Distinct recording ids | 2,126,029 | |
+| Ids played 5 or more times / 2 to 4 / once | 446,556 / 685,142 / 994,331 | |
+
+- Of test plays that have a recording id, 90% are songs heard at least once in training. The 100,000 known songs cover 59%. So most of the gap is songs the data has seen, just not often enough to make the cut, not songs nobody has played.
+- Half the plays of unknown songs that have an id (2.9 of 5.9 million in training) are by an artist who has at least one known song.
+- 4.9 million training plays have no recording id at all, only the track and artist text. Of those, 1.5 million are by an artist with a known song.
+- The README's "about 28% of plays kept" is a different count: plays that end up in a sitting, after sittings of one song and songs past position 50 are removed. Both numbers are right.
+
+"All songs" cannot be met literally. A song played once in twelve days gives no model anything to learn from. The plan therefore splits the problem in two, and for each part says what "work" means and how it will be measured.
+
+## Part 1: accept any song as input
+
+Goal: a history can contain any song, given as a recording id or as track and artist text, and an unknown song helps instead of being silently dropped. No model is retrained, and the systems' outputs stay within the 100,000 known songs.
+
+1. **A name index for every song.** `src/upnext/names.py` builds, from the training window only:
+   - every recording id seen (2.1 million) with its usual track and artist spelling, as `catalogue.py` does for the known songs;
+   - a normalised text key for each (track, artist) spelling: lower case, accents and punctuation removed, "feat." credits cut. Each key points to a known song when one exists, chosen by most plays;
+   - each artist (normalised) with its known songs, most played first.
+   Check: on known songs, the text key finds the right song for at least 95% of training plays that carry an id; report the rate and the collisions.
+2. **Resolution rules,** in order: a known recording id; an unknown id or text whose key matches a known song; otherwise, a song by a known artist, which is resolved to an *artist stand-in*; otherwise unknown. The response says how each song was resolved, so nothing is hidden.
+3. **Is a stand-in better than dropping the song? Measured, not assumed.** Today `sessions.py` removes unknown songs before a sitting is used, so the study never asked this. Rebuild the sittings keeping unknown songs in place as context, with the same answers to predict: only known songs are scored, as now. Then compare, for Markov, the transformer and the blend:
+   - **drop:** remove unknown songs from the history (what the service does today);
+   - **artist stand-in, most played:** replace each with its artist's most played known song;
+   - **artist stand-in, mean embedding:** for the transformer only, use the average embedding of the artist's known songs. This needs a small change to how the model reads its input.
+   The rule is chosen on validation sittings. Then it is confirmed once on a test sample, with the predictions written down and committed first, as for the untouched sittings. If no stand-in beats dropping, the service keeps dropping and the plan says so.
+4. **Service.** `serve.py` and `/recommend` accept `{"recording_id": ...}` or `{"track": ..., "artist": ...}` items and report the resolution of each. `/songs` searches all 2.1 million recordings and marks which ones can be recommended. The demo shows unknown songs in the sitting with their resolution. Repeat `check_serve.py` on known songs to show nothing changed for them; add tests for each resolution path.
+
+Done when the service accepts any song, says what it did with it, and the README reports whether stand-ins help, with numbers.
+
+## Part 2: recommend beyond the 100,000, as a hybrid
+
+Goal: any song heard in training, 2,126,029 of them, can be recommended, and each part of the system works where the data supports it:
+
+- **Markov over all 2.1 million songs.** It is only counts, so it costs about 100 MB and no training. Any song that ever followed another can come back as a recommendation.
+- **The transformer over the 446,556 songs with 5 or more training plays.** Below that, a song gives the model too few examples to learn from.
+- **A blend of the two,** weight tuned on validation. A song outside the transformer's vocabulary gets no model probability, so it ranks on its Markov share alone.
+
+**Why a hybrid and not the transformer over everything.** Measured on consecutive test plays with an id, within 30 minutes (11 December), by how often the next song was heard in training:
+
+| The song that came next | Share of answers | Followed the previous song at least once in training | As a share of all answers |
+|---|---|---|---|
+| One of today's 100,000 | 59.6% | 56.8% | 33.9% |
+| 5+ plays, outside the 100,000 | 17.2% | 30.9% | 5.3% |
+| 2 to 4 plays | 8.9% | 21.8% | 1.9% |
+| 1 play | 4.9% | 14.4% | 0.7% |
+| Never heard in training | 9.5% | 0% | 0% |
+
+The last column is an upper bound on what a lookup table could reach, not a hit rate. Going from 100,000 to the 447,000 songs with 5+ plays brings most of the reachable gain (5.3 of 7.9 points). The 1.7 million rarer songs add 2.6 points between them. A transformer over all 2.1 million would need a new sampled training loss, a 2.2 GB model and days of GPU time per run, to learn about songs it has seen a few times. Markov reaches those songs for almost nothing.
+
+This is a new task with a larger answer space, so its numbers are reported separately. **No number in the existing tables changes.**
+
+5. **One id space and two sets of sittings.** Build both with `sessions.py`, from the same listens and window, with no size cap:
+   - **open sittings:** every song with a recording id, vocabulary = every song heard in training (`--min-plays 1`, 2,126,029 songs). These are what every system is scored on, and what Markov is counted from.
+   - **transformer sittings:** vocabulary = songs with 5 or more training plays (`--min-plays 5`, 446,556 songs), the same way today's sittings are built with a cap of 100,000.
+   Both vocabularies are ordered by plays, so the transformer's 446,556 ids are exactly the first 446,556 of the open ids, and the 100,000 known songs are the first 100,000. A check asserts this, song by song, because the blend depends on it. When the transformer reads an open sitting, songs outside its vocabulary are dropped from its input, or handled by whichever rule Part 1 picks.
+6. **The open task and its ceilings.** Score a fixed random 20,000 of the open test sittings (seed 0). They are not the same 20,000 as in the main tables, because the sittings differ. Report the share of answers each vocabulary could reach at best (100,000, 447,000, 2.1 million). Then score the starting point, today's systems unchanged, which get zero on every answer outside the 100,000: Markov, the transformer and the blend, all at 100,000 songs.
+7. **Markov over all songs, saved.** Count song pairs over the open training sittings once, in DuckDB, and save them as a sorted table of (song, next song, count). That is 7.9 million pairs, about 100 MB. Ranking must equal `MarkovNext` fitted on the same sittings; check this on a sample. Score it, with popularity over all songs, on the open task: how much of the ceiling does a lookup table reach, and how many of its hits fall outside the 100,000 and outside the 447,000?
+8. **The transformer over 446,556 songs, on Kaggle.** Width 128, seed 0, the same settings as today, trained on the transformer sittings.
+   - **Exact softmax, as today.** The output layer grows 4.5 times, to 57 million weights. Each song table is about 230 MB, and with Adam's state training holds under 2 GB, far inside a 16 GB GPU.
+   - **Time.** The width-128 run took 248 seconds an epoch. 4.5 times the songs, and about 1.3 times the plays, gives roughly 25 minutes an epoch, so about 7 to 8 hours to its usual stopping point. That fits Kaggle's 12-hour limit, but not by much. The notebook prints the first epoch's time and the projected total. If the projection is over 11 hours, the run continues in a second session. Today's checkpoint saves only the best weights, so resuming needs a small addition first: save the optimiser state and epoch too, add a `--resume` flag, and test that a resumed run matches an uninterrupted one on synthetic data.
+   - **Fallback only:** if exact training will not fit at all, use sampled softmax with popularity-drawn wrong songs and a correction for how they were drawn (the "logQ correction"). First test it at 100,000 songs, where the exact result is known (best validation hit rate 0.4494). Not planned unless needed.
+   - **Scoring** on the Kaggle GPU: every one of the 446,556 songs at every question, exact, on validation and on the open test sample.
+9. **The hybrid blend.** Candidates are the transformer's top 100 plus every Markov follower of the last song, across all 2.1 million songs. Score = weight × Markov share + (1 − weight) × transformer probability, which is zero outside its vocabulary. Tune the weight on validation sittings. Before the test sample is scored, write down and commit predictions, as for the untouched sittings:
+   - the hybrid beats the uncapped Markov on hit rate;
+   - the hybrid beats today's 100,000-song blend on the open task;
+   - the share of the hybrid's hits that fall outside the 100,000, with an expected range taken from validation.
+10. **Choose and serve.** Pick the system for the service on validation, check that it ranks as its evaluation code did (as `check_serve.py` does), measure it (as `measure_api.py` does), and write it up in the README.
+
+## Storage and memory
+
+Measured or estimated on 11 December 2026. The laptop has 56 GB of free disk and 8 GB of memory; memory is the tighter limit.
+
+| What | Disk | Notes |
+|---|---|---|
+| Listens already extracted | 6.7 GB | unchanged; everything is rebuilt from these |
+| Open sittings and a 2.1-million-row vocabulary | about 150 MB | today's sittings take 30 MB |
+| Name index for all songs (Part 1) | about 200 MB | 2.1 million ids plus about 3.8 million text spellings |
+| Uncapped Markov table | about 100 MB | 7.9 million distinct song pairs in training (measured), stored as three integer columns |
+| Transformer over 446,556 songs | about 460 MB a checkpoint | two song tables of about 230 MB; today's is 104 MB |
+| Total new | about 1 to 1.5 GB | plus a second set of sittings, about 100 MB |
+
+- **Nothing new goes to GitHub.** `data/processed` stays ignored, and GitHub refuses files over 100 MB anyway. Code, plans and small JSON reports are committed as now.
+- **The Kaggle round trip grows a little.** The upload bundle holds both sets of sittings and the Markov table, about 350 MB. The trained model comes back as a download of about 460 MB.
+- **Markov is saved, not refit, at this size.** The current service refits Markov in 10 seconds from Python dictionaries. With 7.9 million pairs across 2.1 million songs that would take far longer and use over a gigabyte of memory. Instead it is counted once in DuckDB and saved as a sorted table of (song, next song, count), which loads in seconds and looks up by binary search. This reverses step 2's choice in the API plan, for this size only; the API plan gets a note saying so when step 7 is done.
+- **Memory on the laptop.** Serving needs the transformer (about 460 MB), the Markov table and the 2.1-million-song catalogue in 8 GB, alongside everything else running. That fits, as long as catalogue lookups use arrays rather than a Python dictionary of 2.1 million strings. Step 10 measures peak memory. Exact test scoring runs on the Kaggle GPU, not the laptop.
+- **Old files.** The 11 GB of raw dumps in `data/raw` are only needed to re-extract. Nothing in this plan deletes them; that is your call.
+
+## Decisions for you
+
+- **Settled:** the hybrid (11 December). The transformer over all 2.1 million songs is out of scope unless the hybrid's results give a reason to revisit it.
+- **What counts as a song in Part 2:** recording ids only (proposed), or also plays with only text. Text-only plays have no stable id, so they cannot be scored the same way, and matching them is Part 1's job.
+- **A longer window.** More weeks of dumps would lift more songs over the 5-play threshold, which helps both parts of the hybrid. It means downloading and extracting many more dumps and rebuilding everything, so it is a plan of its own, after Part 2 shows how much coverage is worth.
+- **GPU time for step 8:** one Kaggle run of about 7 to 8 hours, possibly split across two sessions.
+
+## Risks
+
+- **Name matching can join different songs.** Live and studio versions, remasters and covers share names. The resolution is always reported, and the match rate and collisions are measured in step 1.
+- **A stand-in can mislead the models.** That is why step 3 measures it against dropping instead of assuming it helps.
+- **The open-catalogue numbers are not comparable with the main tables:** different sittings, more questions, a larger answer space. They go in their own section.
+- **The id alignment between the two vocabularies.** If the transformer's ids were not the first 446,556 open ids, the blend would mix up songs without any error. Step 5's check compares them song by song.
+- **The Kaggle run may not fit in 12 hours.** The first epoch's time gives the projection, and the resume flag added in step 8 allows a second session. The sampled-loss fallback is described in step 8 but not planned.
+- **Songs outside the transformer's vocabulary rank on Markov alone,** so they may rarely reach the top 20 next to songs that have both scores. Step 9 reports their share of hits; a low share is a result, not a bug.
+
+## Out of scope
+
+A transformer over all 2.1 million songs, audio or tag-based models for songs with no plays at all, personalisation by listener, and the longer window (above).
