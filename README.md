@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000) not started |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000): step 5 done, sittings over all 2.1 million songs and over the 425,461 with 5+ plays, one id space checked song by song |
 
 ## First results on real data
 

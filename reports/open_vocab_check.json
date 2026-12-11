@@ -1,0 +1,62 @@
+{
+  "vocab_sizes": {
+    "open": 2126029,
+    "transformer": 425461,
+    "today": 100000
+  },
+  "open_songs_by_training_plays": {
+    "5_or_more": 425461,
+    "2_to_4": 647253,
+    "1": 1053315
+  },
+  "sittings": {
+    "open": {
+      "train": {
+        "sessions": 812469,
+        "plays": 10088669,
+        "users": 46569
+      },
+      "test": {
+        "sessions": 181149,
+        "plays": 2105578,
+        "users": 37402
+      }
+    },
+    "transformer": {
+      "train": {
+        "sessions": 715549,
+        "plays": 7965521,
+        "users": 45423
+      },
+      "test": {
+        "sessions": 161812,
+        "plays": 1742469,
+        "users": 35947
+      }
+    },
+    "today": {
+      "train": {
+        "sessions": 573188,
+        "plays": 5670684,
+        "users": 43437
+      },
+      "test": {
+        "sessions": 131571,
+        "plays": 1277954,
+        "users": 33063
+      }
+    }
+  },
+  "checks": {
+    "transformer_ids_are_the_first_open_ids": true,
+    "transformer_mismatched_ids": 0,
+    "today_ids_are_the_first_open_ids": true,
+    "today_mismatched_ids": 0,
+    "transformer_vocab_is_open_songs_with_5_plus": true,
+    "same_split_and_gap": true,
+    "open_sittings_ids_in_range": true,
+    "transformer_sittings_ids_in_range": true,
+    "today_sittings_ids_in_range": true
+  },
+  "passed": true
+}
