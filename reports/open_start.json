@@ -1,0 +1,92 @@
+{
+  "_setup": {
+    "open_sittings": "data/processed/sessions_open",
+    "sample": 20000,
+    "seed": 0,
+    "k": 20,
+    "model": "sasrec_128.pt",
+    "weight": 0.3,
+    "max_history": 50,
+    "open_ids_used_as_known": 109470,
+    "open_ids_outside_100k_used_by_same_name": 9470
+  },
+  "ceilings": {
+    "100k": 0.5634346513499816,
+    "425k": 0.7966316702365129,
+    "all": 1.0
+  },
+  "outside_the_open_task": {
+    "test_plays_with_id": 3348197,
+    "song_never_heard_in_training": 319713,
+    "share": 0.09548810897327725
+  },
+  "starting_point": {
+    "markov": {
+      "hit@20": {
+        "mean": 0.18660449364800105,
+        "lo": 0.18259756112604084,
+        "hi": 0.19116032608045463,
+        "n": 20000
+      },
+      "mrr@20": {
+        "mean": 0.12788616793926677,
+        "lo": 0.124470238919744,
+        "hi": 0.1315164906716962,
+        "n": 20000
+      }
+    },
+    "transformer": {
+      "hit@20": {
+        "mean": 0.19074577821914637,
+        "lo": 0.18650136453663443,
+        "hi": 0.19501564138280755,
+        "n": 20000
+      },
+      "mrr@20": {
+        "mean": 0.12135308508853503,
+        "lo": 0.11810953251915607,
+        "hi": 0.12467100576635948,
+        "n": 20000
+      }
+    },
+    "blend": {
+      "hit@20": {
+        "mean": 0.19927057658619546,
+        "lo": 0.19500151153695122,
+        "hi": 0.2035734226863876,
+        "n": 20000
+      },
+      "mrr@20": {
+        "mean": 0.12769219838806997,
+        "lo": 0.12440785914356357,
+        "hi": 0.13109279741155874,
+        "n": 20000
+      }
+    },
+    "by_answer": {
+      "top_100k": {
+        "questions": 128048,
+        "share": 0.5990297484550358,
+        "markov_hit": 0.39065038110708483,
+        "transformer_hit": 0.4061914282144196,
+        "blend_hit": 0.42106866175184304
+      },
+      "100k_to_425k": {
+        "questions": 47489,
+        "share": 0.22216140606945203,
+        "markov_hit": 0.0,
+        "transformer_hit": 0.0,
+        "blend_hit": 0.0
+      },
+      "beyond_425k": {
+        "questions": 38222,
+        "share": 0.17880884547551215,
+        "markov_hit": 0.0,
+        "transformer_hit": 0.0,
+        "blend_hit": 0.0
+      }
+    },
+    "questions": 213759,
+    "questions_with_no_usable_history": 30837
+  }
+}

@@ -648,3 +648,37 @@ def test_service_and_api_take_any_song_and_say_what_they_did(tmp_path):
         got = list(pool.map(lambda i: rec.recommend(history, k=2)["resolution"] if i % 2 else rec.search("band", 10),
                             range(200)))
     assert all(g == out["resolution"] for g in got[1::2]) and all(len(g) == 4 for g in got[0::2])
+
+
+def test_open_task_scores_any_answer_and_reads_only_usable_songs():
+    torch = pytest.importorskip("torch")
+    from upnext.blend import MarkovProbs
+    from upnext.open_task import KNOWN, ceilings, score_sitting, summarise
+    from upnext.sasrec import SASRecRecommender
+    from upnext.standin import transformer_probs
+
+    torch.manual_seed(0)
+    model = SASRecRecommender(16, 16, device="cpu", num_items=10, layers=1, heads=2)
+    model.num_items_ = 10
+    model.model_ = model._build_model().eval()
+    train = [np.array([1, 3, 2]), np.array([3, 2, 4]), np.array([1, 2])]
+    markov, probs = MarkovNext().fit(train), MarkovProbs().fit(train)
+    to_known = np.full(KNOWN + 5, -1)
+    to_known[:10] = np.arange(10)
+    to_known[KNOWN + 1] = 3  # a song outside the 100,000 whose name matches known song 3
+    s = np.array([KNOWN + 2, 1, KNOWN + 1, 2, KNOWN + 3])  # dropped, known, same name, known, outside
+    rows = score_sitting(s, to_known, model, markov, probs, 0.3, markov.pop_.top_, k=5)
+
+    assert [r["answer"] for r in rows] == [1, KNOWN + 1, 2, KNOWN + 3] and [r["used"] for r in rows] == [0, 1, 2, 3]
+    pop = markov.pop_.top_[:5].tolist()  # no usable history yet: the most played songs
+    assert rows[0]["markov_rr"] == rows[0]["blend_rr"] == (1 / (pop.index(1) + 1) if 1 in pop else 0.0)
+    assert rows[1]["markov_rr"] == rows[3]["transformer_rr"] == 0.0  # answers outside the 100,000 are misses
+    mk = markov.recommend(np.array([1, 3]), 5).tolist()  # the same-name match is read as song 3
+    assert rows[2]["markov_rr"] == (1 / (mk.index(2) + 1) if 2 in mk else 0.0)
+    tr = transformer_probs(model, np.array([1, 3]))[-1].topk(5).indices.tolist()
+    assert rows[2]["transformer_rr"] == (1 / (tr.index(2) + 1) if 2 in tr else 0.0)
+
+    summary = summarise([rows])
+    assert summary["questions"] == 4 and summary["questions_with_no_usable_history"] == 1
+    assert summary["by_answer"]["top_100k"]["questions"] == 2 and summary["by_answer"]["100k_to_425k"]["questions"] == 2
+    assert ceilings([s]) == {"100k": 0.5, "425k": 1.0, "all": 1.0}

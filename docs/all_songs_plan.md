@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **Part 1 (steps 1 to 4) done; Part 2 step 5 done** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 and 6 done** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -134,6 +134,18 @@ This is a new task with a larger answer space, so its numbers are reported separ
    - *Sittings.* Open: 812,469 training and 181,149 test sittings (10.1 and 2.1 million plays). Transformer: 715,549 and 161,812 (8.0 and 1.7 million). Today's: 573,188 and 131,571 (5.7 and 1.3 million). Keeping more songs keeps more sittings, and longer ones. All three use the same split time and the same 30-minute gap.
    - *Check passed* (`scripts/check_vocab_alignment.py`, `reports/open_vocab_check.json`). Song by song, the transformer's ids are exactly the first 425,461 open ids, and today's 100,000 are the first 100,000, with the same play counts. The transformer's vocabulary is exactly the open songs with 5 or more plays. Every id in all three sets of sittings is within its vocabulary.
 6. **The open task and its ceilings.** Score a fixed random 20,000 of the open test sittings (seed 0). They are not the same 20,000 as in the main tables, because the sittings differ. Report the share of answers each vocabulary could reach at best (100,000, 425,000, 2.1 million). Then score the starting point, today's systems unchanged, which get zero on every answer outside the 100,000: Markov, the transformer and the blend, all at 100,000 songs.
+   - *Done.* `src/upnext/open_task.py`, `reports/open_start.json`. The sample is a fixed 20,000 of the 181,149 open test sittings (`sample_sessions`, seed 0), with 213,759 questions. The starting point reads each history as the service does after Part 1. A known song is used, and a song outside the 100,000 is replaced by its same-name match if it has one; 9,470 open ids have such a match. Any other song is dropped, only the last 50 used songs count, and with none left the most played songs are offered. 30,837 questions (14%) had no usable song before them. A test covers each path on a hand-made sitting.
+   - **Where the answers are.** 59.9% of questions have their answer among the 100,000, 22.2% among songs 100,001 to 425,461, and 17.9% further out. Averaged per sitting, as hit rate is, the best a system could reach is 0.563 at 100,000 songs, 0.797 at 425,461, and 1.0 at 2.1 million.
+   - **Outside even the open task:** 9.5% of test-period plays with a recording id (319,713 of 3,348,197) are songs never heard in training. They are not in the open sittings, so no system here can predict them.
+   - **The starting point** (hit@20 per sitting, 95% interval; MRR@20):
+
+     | System, at 100,000 songs | Hit@20 | MRR@20 |
+     |---|---|---|
+     | Markov | 0.187 (0.183 to 0.191) | 0.128 |
+     | Transformer | 0.191 (0.187 to 0.195) | 0.121 |
+     | Blend | 0.199 (0.195 to 0.204) | 0.128 |
+
+     On questions whose answer is among the 100,000, they score 0.391, 0.406 and 0.421. That is higher than the study's 0.337 to 0.361, probably because these questions skip the answers no 100,000-song system could reach; this was not tested. Every answer beyond the 100,000 is a miss, so the starting point uses about a third of the 0.563 ceiling and a fifth of what the hybrid could reach. The order of the three systems is the same as in the study.
 7. **Markov over all songs, saved.** Count song pairs over the open training sittings once, in DuckDB, and save them as a sorted table of (song, next song, count). That is 7.9 million pairs, about 100 MB. Ranking must equal `MarkovNext` fitted on the same sittings; check this on a sample. Score it, with popularity over all songs, on the open task: how much of the ceiling does a lookup table reach, and how many of its hits fall outside the 100,000 and outside the 425,000?
 8. **The transformer over 425,461 songs, on Kaggle.** Width 128, seed 0, the same settings as today, trained on the transformer sittings.
    - **Exact softmax, as today.** The output layer grows 4.5 times, to 57 million weights. Each song table is about 230 MB, and with Adam's state training holds under 2 GB, far inside a 16 GB GPU.
