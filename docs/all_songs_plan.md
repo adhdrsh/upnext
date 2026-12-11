@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **steps 1 and 2 done; step 3 measured on validation, test predictions written, test not yet run** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+Status: **steps 1 to 3 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -73,6 +73,23 @@ Goal: a history can contain any song, given as a recording id or as track and ar
      4. For the transformer, the mean vector loses less than the most-played stand-in: its difference from "drop" is the larger (less negative) of the two.
      5. "name" changes the blend's hit@20 by between −0.002 and +0.003 (the point estimate).
      If 2 or 3 fails, the service still drops artist-only songs, and this plan reports the failure as it is.
+   - **Test result: all five predictions held** (`reports/standin_test.json`; predictions committed in `8e8ae5a` before the run). The run covers 20,000 sittings and 171,170 questions. Their unknown plays resolved as 1,315 same name, 52,985 artist and 47,803 unknown. 82,220 questions had a stand-in in their history, and 32,346 came straight after an unknown play. Hit@20, with the difference from "drop" and its 95% interval:
+
+     | Rule | Markov | Transformer | Blend |
+     |---|---|---|---|
+     | drop (today) | 0.3367 | 0.3419 | 0.3615 |
+     | name | 0.3365 (−0.0001, −0.0005 to +0.0002) | 0.3421 (+0.0002, −0.0001 to +0.0006) | 0.3615 (+0.0000, −0.0003 to +0.0004) |
+     | artist, most played | 0.3193 (−0.0173, −0.0191 to −0.0156) | 0.3313 (−0.0106, −0.0122 to −0.0088) | 0.3495 (−0.0120, −0.0136 to −0.0102) |
+     | artist, mean vector | 0.3193 (as above) | 0.3378 (−0.0040, −0.0057 to −0.0023) | 0.3571 (−0.0043, −0.0059 to −0.0028) |
+
+     1. Held: with "drop", the blend scores 0.36149, exactly the blend report's test score.
+     2. Held: the most-played stand-in lowers the blend by 0.0120, with the whole interval below 0.
+     3. Held: the mean vector lowers it by 0.0043, with the whole interval below 0.
+     4. Held: for the transformer, the mean vector loses 0.0040 against the most-played stand-in's 0.0106.
+     5. Held: "name" changes the blend by +0.00005, inside −0.002 to +0.003.
+
+     MRR tells the same story: every artist rule is below "drop" for every system. The losses are smaller than on validation (blend −0.012 against −0.018) but go the same way.
+   - **Conclusion.** Guessing a song from its artist makes recommendations worse, and the more a system leans on the last song, the worse it gets. The service keeps dropping songs known only by their artist. It uses same-name matches, which are harmless and let a song typed as text count. An artist's songs remain useful as a *search* aid, but not as model input.
 4. **Service.** `serve.py` and `/recommend` accept `{"recording_id": ...}` or `{"track": ..., "artist": ...}` items and report the resolution of each. `/songs` searches all 2.1 million recordings and marks which ones can be recommended. The demo shows unknown songs in the sitting with their resolution. Repeat `check_serve.py` on known songs to show nothing changed for them; add tests for each resolution path.
 
 Done when the service accepts any song, says what it did with it, and the README reports whether stand-ins help, with numbers.
