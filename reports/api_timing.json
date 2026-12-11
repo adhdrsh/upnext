@@ -1,0 +1,37 @@
+{
+  "machine": "the project laptop, CPU, 2 torch threads",
+  "prefixes": 1000,
+  "k": 20,
+  "startup_seconds": 12.5,
+  "loading_seconds_reported_by_server": 11.6,
+  "memory_mb_after_startup": 1243,
+  "memory_mb_after_requests": 1387,
+  "latency": {
+    "markov": {
+      "n": 1000,
+      "median_ms": 5.1,
+      "p95_ms": 8.2,
+      "max_ms": 15.0
+    },
+    "transformer": {
+      "n": 1000,
+      "median_ms": 5.2,
+      "p95_ms": 8.2,
+      "max_ms": 40.3
+    },
+    "blend": {
+      "n": 1000,
+      "median_ms": 5.1,
+      "p95_ms": 8.1,
+      "max_ms": 16.3
+    },
+    "replay": {
+      "n": 50,
+      "median_ms": 49.3,
+      "p95_ms": 90.7,
+      "max_ms": 104.8,
+      "steps": 381
+    }
+  },
+  "note": "client-side timing, one request at a time, over HTTP on 127.0.0.1; prefixes as in check_serve.py"
+}

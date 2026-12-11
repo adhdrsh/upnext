@@ -19,7 +19,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
-| API and demo | in progress (`docs/api_demo_plan.md`): song names, serving recommender, HTTP API and demo page done; the recommender ranks exactly as the evaluation code on 1,000 test prefixes; speed measurement next |
+| API and demo | in progress (`docs/api_demo_plan.md`): song names, serving recommender, HTTP API and demo page done; ranks exactly as the evaluation code on 1,000 test prefixes; about 5 ms a request, 1.4 GB, ready in 12.5 s; write-up next |
 
 ## First results on real data
 

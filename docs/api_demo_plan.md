@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **steps 1 to 4 done** (11 December 2026); steps 5 and 6 not started.
+Status: **steps 1 to 5 done** (11 December 2026); step 6 not started.
 
 ## Why
 
@@ -49,6 +49,7 @@ Each step ends in a commit. A step is done when its check passes.
    - *Done.* `src/upnext/static/demo.html`, served at `/` with no build step and no outside requests. Replay needed one endpoint beyond the three planned: `GET /replay?sitting=N` (random sitting of 5 to 15 songs if none is given), which ranks each step with the same `serve.ranked` the check covered. The page shows the measured hit rates on the untouched sittings (0.333, 0.339, 0.357) above any list, tags each song as a seen pair, new pair or replay, and in replay marks each system's rank of the real next song, or a dash for a miss. Song names are inserted as text, never as HTML. The test now also covers `/` and `/replay`: every step's rank matches `serve.ranked`. Tried in the browser on the real models: a 7-song replay takes about 0.07 seconds. Screenshots: `docs/img/demo_build.jpg`, `docs/img/demo_replay.jpg`.
    - Seen while trying it: after "No Surprises" (Radiohead) then "One More Time" by ALPHA DRIVE ONE, Markov and the blend fill the list with ALPHA DRIVE ONE (seen pairs), while the transformer offers Radiohead songs that never followed that song in training (new pairs). One example, not evidence, but it is the slice finding in a form anyone can see.
 5. **Measure.** On the laptop CPU, two threads, as for the other runs: load time, memory after load, and latency (median and 95th percentile) of `/recommend` over the 1,000 prefixes from step 2, per system. Report in the README.
+   - *Done.* `scripts/measure_api.py` starts the service as its own process and times it from outside, one request at a time over HTTP (`reports/api_timing.json`). Ready 12.5 seconds after launch, 11.6 of them loading. Memory 1.24 GB after start-up and 1.39 GB after all requests. `/recommend` takes a median of about 5 ms and a 95th percentile of about 8 ms for every system, with a slowest single request of 40 ms. The three systems cost the same because every request runs the transformer once, even for Markov, to show its probability next to each song. `/replay` takes a median of 49 ms (95th percentile 91 ms) for sittings of 5 to 15 songs. Measured on one laptop with nothing else running; numbers from another machine will differ.
 6. **Write up.** README section and status row. The abstract and study guide are updated at the next checkpoint, not in this step.
 
 ## Decisions to make before step 3
