@@ -323,3 +323,51 @@ def test_catalogue_names_each_song_by_its_usual_spelling(tmp_path):
     assert cat.loc["y", "track"] == "Song Y" and cat.loc["z", "artist"] == "Q"
     with pytest.raises(ValueError, match="time window"):  # the wrong --since no longer matches the counts
         build(listens, sessions, tmp_path / "other.parquet", since=None)
+
+
+def test_serve_ranks_as_the_evaluation_code_and_names_the_songs(tmp_path):
+    pytest.importorskip("torch")
+    from upnext.blend import Blend, MarkovProbs
+    from upnext.sasrec import SASRecRecommender
+    from upnext.serve import MAX_HISTORY, Recommender
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=120, albums=30, days=40)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=8)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")[:40]
+    model = SASRecRecommender(emb_dim=32, layers=1, heads=2, dropout=0.1, lr=5e-3, batch_size=64, max_epochs=2,
+                              device="cpu", log_every=0).fit(train)
+    vocab = pd.read_parquet(tmp_path / "sessions" / "vocab.parquet")
+    catalogue = vocab.assign(track=[f"T{i}" for i in vocab["idx"]], artist="A")
+    rec = Recommender(model, train, catalogue, weight=0.3)
+
+    # same lists as the evaluation code, prefix by prefix (prefix passes, so compare as sets
+    # for the model's own order, which near-ties can swap; see the transformer test above)
+    blend, markov = Blend(model, MarkovProbs().fit(train), 0.3), MarkovNext().fit(train)
+    for s in test[:10]:
+        for t in range(1, len(s)):
+            assert rec.ranked(s[:t], 10, "markov").tolist() == markov.recommend(s[:t], 10).tolist()
+            assert set(rec.ranked(s[:t], 10, "blend").tolist()) == set(blend.recommend(s[:t], 10).tolist())
+
+    # recording ids in, named songs out; unknown ids are dropped and reported
+    s = test[0]
+    ids = [vocab["item"][i] for i in s[:3]]
+    out = rec.recommend(ids + ["not-a-song"], k=5, system="blend")
+    assert out["used"] == 3 and out["dropped"] == ["not-a-song"] and out["fallback"] is None
+    assert [r["recording_id"] for r in out["results"]] == [vocab["item"][i] for i in rec.ranked(s[:3], 5)]
+    assert out["results"][0]["track"].startswith("T") and out["last_song"]["recording_id"] == ids[-1]
+    for r in out["results"]:  # seen_pair agrees with the training counts
+        follows = any(a == s[2] and b == rec.index[r["recording_id"]]
+                      for x in train for a, b in zip(x[:-1].tolist(), x[1:].tolist()))
+        assert r["seen_pair"] == follows and (r["p_markov"] > 0) == follows
+
+    # nothing known: popularity, said so; only the last MAX_HISTORY songs are used
+    out = rec.recommend(["not-a-song"], k=3)
+    assert out["fallback"].startswith("popularity") and len(out["results"]) == 3
+    long = [vocab["item"][0]] * (MAX_HISTORY + 5)
+    assert rec.recommend(long, k=3)["ignored_as_too_old"] == 5
+    with pytest.raises(ValueError):
+        rec.recommend(ids, system="gru")
+    assert rec.search("t1")[0]["track"].lower().startswith("t1")

@@ -19,7 +19,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
-| API and demo | in progress (`docs/api_demo_plan.md`): song-name catalogue built |
+| API and demo | in progress (`docs/api_demo_plan.md`): song names and the serving recommender done; it ranks exactly as the evaluation code on 1,000 test prefixes |
 
 ## First results on real data
 
@@ -415,6 +415,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/blend.py`, `run_blend.py` | Markov + GRU blend; picks the weight and scores it |
 | `src/upnext/slices.py`, `run_slices.py` | per-prediction results and the slice comparison |
 | `src/upnext/catalogue.py` | song names for the vocabulary, for the API and demo |
+| `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |
 | `src/upnext/synth.py` | fake listens in the real format |
 

@@ -1,0 +1,29 @@
+{
+  "prefixes": 1000,
+  "k": 20,
+  "near_tie_below": 1e-05,
+  "systems": {
+    "markov": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    },
+    "transformer": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    },
+    "blend": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    }
+  },
+  "recording_id_path_identical": 1000,
+  "load_seconds": 11.2,
+  "markov_fit_seconds": 10.0,
+  "passed": true
+}

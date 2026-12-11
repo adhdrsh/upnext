@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **step 1 done** (11 December 2026); steps 2 to 6 not started.
+Status: **steps 1 and 2 done** (11 December 2026); steps 3 to 6 not started.
 
 ## Why
 
@@ -35,6 +35,7 @@ Each step ends in a commit. A step is done when its check passes.
    - An empty history (or none known) falls back to popularity, and says so.
    - Each result carries its Markov probability, its transformer probability and whether it followed the last song in training ("seen pair"). That is what lets the demo show the slice finding.
    - Check, the important one: for 1,000 test prefixes, `serve.recommend` returns the same top 20, in the same order, as the evaluation code (`Blend.recommend`, `MarkovNext`, the transformer's `recommend`). Done means identical lists for all three systems. Nothing is chosen from these prefixes, so using test sittings does not touch the study's results.
+   - *Done.* `src/upnext/serve.py`, checked by `scripts/check_serve.py` (`reports/serve_check.json`). The evaluation scored each sitting in one pass and the service sees one prefix at a time, which could in principle swap near-tied songs, so the check was allowed to pass on swaps with a score gap below 1e-5. None were needed: all 1,000 lists were identical for all three systems, and so was the full path from recording ids to named results. A unit test repeats the comparison on synthetic data. Start-up takes 11 seconds, 10 of them fitting the three Markov tables (ranking, blend term, all followers). That is at the 10-second line in the decision below; refitting is kept, because a saved table is one more file that could fall out of step with `train.parquet`. Peak memory in the check was 1.6 GB, but the check holds a second copy of the evaluation objects; step 5 measures the service alone.
 3. **HTTP API.** `src/upnext/api.py` with FastAPI and uvicorn, as a new optional extra `serve`. Endpoints:
    - `GET /health`: models loaded, their files and the blend weight.
    - `GET /songs?q=...`: search the catalogue by track or artist, top 20 by plays.
@@ -50,7 +51,7 @@ Each step ends in a commit. A step is done when its check passes.
 ## Decisions to make before step 3
 
 - **FastAPI or the standard library.** FastAPI adds two dependencies but gives request checking and a docs page for free. Python here is 3.9, which current FastAPI supports. Recommended: FastAPI, as an optional extra so the study code does not need it.
-- **Refit Markov at start-up or save it.** Fitting on the training sittings is quick but should be measured in step 2. If it takes more than about 10 seconds, save it once to a file.
+- **Refit Markov at start-up or save it.** Settled in step 2: refit, 10 seconds.
 - **Which seed to serve.** Seed 0 is proposed because every seed-0 table describes it. Any seed would do: they differ by about 0.003.
 
 ## Risks
