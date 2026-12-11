@@ -18,7 +18,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Markov + transformer blend | done; beats Markov by 0.024 to 0.025 on hit rate in each of three training seeds; best system so far |
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
-| Confirmation on untouched test sittings | done; all seven predictions fixed in advance held on 111,571 sittings no report had used |
+| Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | not started |
 
 ## First results on real data
@@ -135,7 +135,7 @@ This is what one would expect: Markov only looks at the last song, so the GRU's 
 | Middle third | 0.293 | 0.304 | -0.031 |
 | Mainstream third | 0.329 | 0.346 | -0.019 |
 
-The GRU's deficit is largest for niche listeners, in line with finding 2.
+The GRU's deficit is largest for niche listeners, in line with finding 2. On the untouched test sittings (below) niche and middle listeners tie at -0.035, so read this as "smallest for mainstream listeners".
 
 **5. What made no difference:** how much training history a listener has. Listeners with 1 to 9, 10 to 29 and 30 or more training sittings all score within 0.016 of each other, and the blend's gain is the same (+0.014 to +0.016) in each. None of these models uses the listener's identity, so this is expected. Listeners with no training history score lower (blend 0.307), on a small group (4,694 predictions).
 
@@ -266,7 +266,7 @@ The table and bullets above use the seed-0 transformer. Seeds 1 and 2 were slice
 | Blend minus Markov, smallest to largest slice gap | +0.014 to +0.055 | +0.013 to +0.053 | +0.011 to +0.051 |
 
 - **Every finding in the bullets holds in all three seeds.** In each one the transformer trails Markov after one song and on seen pairs, leads after ten or more songs, and scores 0.055 to 0.058 on unseen pairs. Its lead over the GRU is flat across history. The blend beats Markov in every slice, with every paired interval above zero.
-- **One small result does not hold.** Seed 0 trailed Markov on the rarest answers (ranked below 10,000) by 0.003 with an interval just below zero. Seeds 1 and 2 put that gap at +0.000 and -0.002, with intervals that include zero. Read it as level with Markov.
+- **One small result does not hold.** Seed 0 trailed Markov on the rarest answers (ranked below 10,000) by 0.003 with an interval just below zero. Seeds 1 and 2 put that gap at +0.000 and -0.002, with intervals that include zero. Read it as level with Markov. On the untouched sittings (below) it is -0.002, +0.001 and -0.002, with seeds 0 and 2 now clearly below zero: slightly behind Markov, by about 0.002.
 - The transformer-minus-GRU comparison reuses the one GRU run, so it varies only the transformer's seed.
 
 These are descriptions of where the scores differ, not tested explanations.
@@ -314,6 +314,35 @@ Report: `reports/fresh_test.json`; per-sitting scores in `data/processed/fresh_s
 
 ```bash
 .venv/bin/python -m upnext.run_fresh data/processed/sessions --threads 2
+```
+
+### Slices on the untouched sittings
+
+The slice analysis was then run on the same 111,571 sittings, for the larger GRU and for each of the three transformer seeds, with their blends. Eight slice predictions were committed first (addendum to `docs/fresh_test_plan.md`, commit `7bf6126`). The slice runs reproduce the overall scores in `reports/fresh_test.json` exactly (to 3e-15), though they are computed by different code.
+
+**All eight held**, 21 checks in all. Transformer predictions had to hold for each seed separately.
+
+| # | Prediction | Untouched sittings, seeds 0 / 1 / 2 | Used 20,000 |
+|---|---|---|---|
+| S1 | Transformer beats Markov on unseen pairs | +0.057 / +0.057 / +0.058 | +0.055 to +0.057 |
+| S2 | Transformer behind Markov on seen pairs | -0.072 / -0.064 / -0.073 | -0.062 to -0.072 |
+| S3 | Transformer behind Markov after 1 song | -0.009 / -0.007 / -0.009 | -0.008 to -0.011 |
+| S4 | Transformer beats Markov after 10 or more songs | +0.018 / +0.021 / +0.017 | +0.021 to +0.024 |
+| S5 | Transformer blend beats Markov in all 25 slice labels | smallest gap +0.012 / +0.013 / +0.012 | +0.011 |
+| S6 | GRU blend beats Markov in all 25 slice labels | smallest gap +0.006 | +0.007 |
+| S7 | GRU behind Markov on seen pairs, ahead on unseen pairs | -0.153; +0.031 | -0.151; +0.030 |
+| S8 | Transformer beats the GRU in every songs-heard band, lead varies by less than 0.01 | +0.032 to +0.039 in every band; range 0.004 / 0.004 / 0.005 | range at most 0.006 |
+
+- **The lead after ten or more songs is a little smaller** (+0.017 to +0.021, against +0.021 to +0.024). The pattern holds, behind after one song and ahead after ten, but the used sample flattered its size slightly.
+- **The rarest answers, which had no prediction:** transformer minus Markov is -0.0018 (-0.0029 to -0.0006), +0.0008 (-0.0003 to +0.0019) and -0.0022 (-0.0033 to -0.0011). Slightly behind Markov in two of three seeds, as the used sample hinted, not level.
+- **No other slice changed sign.** Across all 25 labels and all four models, every gap that was clearly positive or negative on the used sample is on the same side here. A few gaps that were level before are now clear of zero, all in the direction the used sample pointed: the transformer leads Markov for niche listeners by 0.005 to 0.007 in every seed, and trails it on sittings of 2 to 3 plays in seeds 0 and 2.
+- **One description needs a correction.** The GRU's deficit to Markov is -0.035 for both niche and middle listeners, not largest for niche (-0.040 against -0.031 on the used sample). Niche listeners are still the easiest to predict (Markov 0.383, against 0.296 and 0.332).
+
+Reports: `reports/slices_fresh_gru.json`, `reports/slices_fresh_sasrec.json`, `_s1`, `_s2`; checks in `reports/fresh_slices_check.json`. The four runs took about an hour on the laptop.
+
+```bash
+.venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128.pt --fresh --blend-report reports/blend_sasrec.json --cache data/processed/questions_fresh_sasrec.parquet --out reports/slices_fresh_sasrec.json
+.venv/bin/python scripts/check_fresh_slices.py
 ```
 
 ## Setup

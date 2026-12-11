@@ -1,0 +1,341 @@
+{
+  "_setup": {
+    "plan": "docs/fresh_test_plan.md (addendum)",
+    "sittings": 111571,
+    "questions": 975213,
+    "scorers_agree_to": 2.609024107869118e-15
+  },
+  "predictions": [
+    {
+      "id": "S1",
+      "prediction": "seed 0: transformer beats Markov on unseen pairs",
+      "difference": {
+        "mean": 0.05734005753125728,
+        "lo": 0.0563124007920421,
+        "hi": 0.058520600694413394,
+        "n": 89379
+      },
+      "passed": true
+    },
+    {
+      "id": "S2",
+      "prediction": "seed 0: transformer behind Markov on seen pairs",
+      "difference": {
+        "mean": -0.07160403277310187,
+        "lo": -0.07381308775384836,
+        "hi": -0.06920056128325626,
+        "n": 68833
+      },
+      "passed": true
+    },
+    {
+      "id": "S3",
+      "prediction": "seed 0: transformer behind Markov after 1 song",
+      "difference": {
+        "mean": -0.009402084771132283,
+        "lo": -0.010710668542900934,
+        "hi": -0.007797052997642757,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S4",
+      "prediction": "seed 0: transformer beats Markov after 10 or more",
+      "difference": {
+        "mean": 0.01824586732022295,
+        "lo": 0.016255764816386357,
+        "hi": 0.02005369324077425,
+        "n": 30090
+      },
+      "passed": true
+    },
+    {
+      "id": "S5",
+      "prediction": "seed 0: transformer blend beats Markov in every label",
+      "labels": 25,
+      "smallest_gap": 0.011893771679020533,
+      "lowest_interval_end": {
+        "slice": "songs heard so far",
+        "label": "1",
+        "mean": 0.011893771679020533,
+        "lo": 0.010997481424384472,
+        "hi": 0.012861989226591139,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S1",
+      "prediction": "seed 1: transformer beats Markov on unseen pairs",
+      "difference": {
+        "mean": 0.05740549847798424,
+        "lo": 0.05628843486147576,
+        "hi": 0.05851447906948777,
+        "n": 89379
+      },
+      "passed": true
+    },
+    {
+      "id": "S2",
+      "prediction": "seed 1: transformer behind Markov on seen pairs",
+      "difference": {
+        "mean": -0.06410556077823303,
+        "lo": -0.06632155008349395,
+        "hi": -0.06171928171571795,
+        "n": 68833
+      },
+      "passed": true
+    },
+    {
+      "id": "S3",
+      "prediction": "seed 1: transformer behind Markov after 1 song",
+      "difference": {
+        "mean": -0.00744817201602567,
+        "lo": -0.008783644495433401,
+        "hi": -0.005968172733057875,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S4",
+      "prediction": "seed 1: transformer beats Markov after 10 or more",
+      "difference": {
+        "mean": 0.020605907508289344,
+        "lo": 0.01853027466827864,
+        "hi": 0.022356528381942277,
+        "n": 30090
+      },
+      "passed": true
+    },
+    {
+      "id": "S5",
+      "prediction": "seed 1: transformer blend beats Markov in every label",
+      "labels": 25,
+      "smallest_gap": 0.012807987738749317,
+      "lowest_interval_end": {
+        "slice": "songs heard so far",
+        "label": "1",
+        "mean": 0.012807987738749317,
+        "lo": 0.011893771679020533,
+        "hi": 0.01376724238377356,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S1",
+      "prediction": "seed 2: transformer beats Markov on unseen pairs",
+      "difference": {
+        "mean": 0.057932022713929165,
+        "lo": 0.056876237349590984,
+        "hi": 0.05912530012166304,
+        "n": 89379
+      },
+      "passed": true
+    },
+    {
+      "id": "S2",
+      "prediction": "seed 2: transformer behind Markov on seen pairs",
+      "difference": {
+        "mean": -0.07310987341379746,
+        "lo": -0.07564440831388175,
+        "hi": -0.0706980692685719,
+        "n": 68833
+      },
+      "passed": true
+    },
+    {
+      "id": "S3",
+      "prediction": "seed 2: transformer behind Markov after 1 song",
+      "difference": {
+        "mean": -0.008846384813257925,
+        "lo": -0.010146453827607533,
+        "hi": -0.007349356015452044,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S4",
+      "prediction": "seed 2: transformer beats Markov after 10 or more",
+      "difference": {
+        "mean": 0.01725145909221994,
+        "lo": 0.015268760337913353,
+        "hi": 0.019224668070154455,
+        "n": 30090
+      },
+      "passed": true
+    },
+    {
+      "id": "S5",
+      "prediction": "seed 2: transformer blend beats Markov in every label",
+      "labels": 25,
+      "smallest_gap": 0.011804142653556927,
+      "lowest_interval_end": {
+        "slice": "songs heard so far",
+        "label": "1",
+        "mean": 0.011804142653556927,
+        "lo": 0.010854074983642702,
+        "hi": 0.012853474469172095,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S6",
+      "prediction": "GRU blend beats Markov in every label",
+      "labels": 25,
+      "smallest_gap": 0.005951367290783448,
+      "lowest_interval_end": {
+        "slice": "songs heard so far",
+        "label": "1",
+        "mean": 0.005951367290783448,
+        "lo": 0.005234111014510939,
+        "hi": 0.00674032678742684,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "S7",
+      "prediction": "GRU behind Markov on seen pairs",
+      "difference": {
+        "mean": -0.1531135584877098,
+        "lo": -0.15576886688720712,
+        "hi": -0.1505632961121394,
+        "n": 68833
+      },
+      "passed": true
+    },
+    {
+      "id": "S7",
+      "prediction": "GRU beats Markov on unseen pairs",
+      "difference": {
+        "mean": 0.030457257986898877,
+        "lo": 0.029697549235377457,
+        "hi": 0.031293331040755844,
+        "n": 89379
+      },
+      "passed": true
+    },
+    {
+      "id": "S8",
+      "prediction": "seed 0: transformer beats GRU in every songs-heard band, lead varies by < 0.01",
+      "bands": {
+        "1": {
+          "mean": 0.033915623235428564,
+          "lo": 0.03260636724596894,
+          "hi": 0.035269021519929014,
+          "n": 111571
+        },
+        "2 to 4": {
+          "mean": 0.03657945736434108,
+          "lo": 0.035354613893858085,
+          "hi": 0.03768876714370901,
+          "n": 89440
+        },
+        "5 to 9": {
+          "mean": 0.036618407192376475,
+          "lo": 0.035212344749026236,
+          "hi": 0.038073647754832074,
+          "n": 54428
+        },
+        "10 or more": {
+          "mean": 0.03289615935198406,
+          "lo": 0.03110539880071967,
+          "hi": 0.034497281560239144,
+          "n": 30090
+        }
+      },
+      "range": 0.0037222478403924134,
+      "passed": true
+    },
+    {
+      "id": "S8",
+      "prediction": "seed 1: transformer beats GRU in every songs-heard band, lead varies by < 0.01",
+      "bands": {
+        "1": {
+          "mean": 0.035869535990535176,
+          "lo": 0.03444398634053652,
+          "hi": 0.03739322942341648,
+          "n": 111571
+        },
+        "2 to 4": {
+          "mean": 0.039178965414430535,
+          "lo": 0.037881261180679776,
+          "hi": 0.040485288088849124,
+          "n": 89440
+        },
+        "5 to 9": {
+          "mean": 0.038568690134979544,
+          "lo": 0.03708963370569069,
+          "hi": 0.040052064194899685,
+          "n": 54428
+        },
+        "10 or more": {
+          "mean": 0.03525619954005046,
+          "lo": 0.03345774179740579,
+          "hi": 0.03697492305290296,
+          "n": 30090
+        }
+      },
+      "range": 0.003922765874380077,
+      "passed": true
+    },
+    {
+      "id": "S8",
+      "prediction": "seed 2: transformer beats GRU in every songs-heard band, lead varies by < 0.01",
+      "bands": {
+        "1": {
+          "mean": 0.03447132319330292,
+          "lo": 0.03324273332676054,
+          "hi": 0.03587872296564519,
+          "n": 111571
+        },
+        "2 to 4": {
+          "mean": 0.03666703935599285,
+          "lo": 0.0353623006112105,
+          "hi": 0.037923002385211686,
+          "n": 89440
+        },
+        "5 to 9": {
+          "mean": 0.03695065040052913,
+          "lo": 0.03536094320325323,
+          "hi": 0.03836635861443865,
+          "n": 54428
+        },
+        "10 or more": {
+          "mean": 0.03190175112398105,
+          "lo": 0.03016874720606819,
+          "hi": 0.03351254517295691,
+          "n": 30090
+        }
+      },
+      "range": 0.005048899276548086,
+      "passed": true
+    }
+  ],
+  "all_passed": true,
+  "unpredicted_rare_answers_transformer_minus_markov": {
+    "0": {
+      "mean": -0.0017608027192126518,
+      "lo": -0.002904675774025967,
+      "hi": -0.0006262440894715832,
+      "n": 91011
+    },
+    "1": {
+      "mean": 0.0008480037919221842,
+      "lo": -0.00029044709973526393,
+      "hi": 0.00192320435367232,
+      "n": 91011
+    },
+    "2": {
+      "mean": -0.0021636265643769376,
+      "lo": -0.0033422877989588602,
+      "hi": -0.0011183362964831006,
+      "n": 91011
+    }
+  }
+}

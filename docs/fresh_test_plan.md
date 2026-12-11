@@ -2,7 +2,9 @@
 
 Status: **run once on 11 December 2026. All seven predictions held** (18 checks). Results are in the README section "Confirmation on untouched test sittings" and in `reports/fresh_test.json`.
 
-This plan was committed (`d69020f`) before any untouched sitting was scored, and the scorer (`9d15da0`) before the full run. Apart from this status note, the text below is unchanged from that commit, so the predictions are as they were fixed in advance.
+The slice addendum at the end was run the same day, after its own commit (`7bf6126`). **All eight slice predictions held** (21 checks). Results are in the same README section, in `reports/slices_fresh_*.json` and in `reports/fresh_slices_check.json` (`scripts/check_fresh_slices.py`).
+
+This plan was committed (`d69020f`) before any untouched sitting was scored, and the scorer (`9d15da0`) before the full run. Apart from these status notes, the text below is unchanged from that commit, so the predictions are as they were fixed in advance.
 
 ## Why
 
