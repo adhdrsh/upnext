@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **step 1 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+Status: **steps 1 and 2 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -41,6 +41,11 @@ Goal: a history can contain any song, given as a recording id or as track and ar
    - **So the artist stand-in matters most.** 715,143 unknown recordings have no key match but are by an artist with a known song. Step 3 measures whether standing them in helps.
    - **One near-miss class seen:** versions and credits in brackets, such as "Normal (Explicit Ver.)" or "Stay Alive (Prod. SUGA of BTS)", keep their own keys by design, because versions can be different songs. A looser key that drops all bracketed text could be one more rule in step 3; it would also merge more different songs, so it needs measuring like the stand-ins.
 2. **Resolution rules,** in order: a known recording id; an unknown id or text whose key matches a known song; otherwise, a song by a known artist, which is resolved to an *artist stand-in*; otherwise unknown. The response says how each song was resolved, so nothing is hidden.
+   - *Done.* `src/upnext/resolve.py`. A song can be a recording id, track and artist text, or both. A known id wins over any text given with it. An id never heard in training falls back to the text, if any. Each result names its rule: "known", "same name", "artist" or "unknown". For "artist" the stand-in is the artist's most played known song for now; `artist_songs` gives the pool that step 3's other rules pick from.
+   - The index is queried through DuckDB rather than loaded into Python dictionaries. On the real index it loads in 1.5 seconds and resolves a history of 10 songs in about 7 ms. 200 random known ids all came back "known", each with the right song.
+   - Every recording id in the index, by rule: 100,000 known, 9,470 same name, 715,143 artist, 1,301,416 unknown. `rules_for_all_recordings` gives this table in one call (36 seconds), for step 3.
+   - A test covers each rule and both fallbacks, including a request with no text at all. That case first failed on the real index with a type error, and the fix is covered by the test.
+   - What the default stand-in looks like: "Wild Flower" by RM, played 37,790 times without a recording id, resolves to RM's most played known song, "LOST!". "Normal (Explicit Ver.)" by BTS resolves to "SWIM", although "NORMAL" is a known song. That is the bracket near-miss from step 1. It is why step 3 measures stand-ins against dropping, and why a looser key is worth trying there.
 3. **Is a stand-in better than dropping the song? Measured, not assumed.** Today `sessions.py` removes unknown songs before a sitting is used, so the study never asked this. Rebuild the sittings keeping unknown songs in place as context, with the same answers to predict: only known songs are scored, as now. Then compare, for Markov, the transformer and the blend:
    - **drop:** remove unknown songs from the history (what the service does today);
    - **artist stand-in, most played:** replace each with its artist's most played known song;

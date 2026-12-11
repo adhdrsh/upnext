@@ -1,0 +1,107 @@
+"""Turn any song a person gives into something the models can use (all-songs plan, step 2).
+
+A song comes as a recording id, as track and artist text, or both. The rules, in order:
+
+  known      the recording id is one of the known songs (vocab.parquet)
+  same name  otherwise, its text key (from the id's usual spelling, or from the text given) is one
+             that a known song is played under; the most played such song is used
+  artist     otherwise, the artist has known songs: an artist stand-in. Which of the artist's songs
+             stands in is a rule step 3 chooses by measurement; the default is the most played
+  unknown    otherwise
+
+Every result says which rule applied, so nothing is hidden from the caller.
+
+The index (names.py) is queried through DuckDB, not loaded into Python dictionaries: 2.1 million
+recording ids as Python strings would cost far more memory than the tables themselves.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Union
+
+from .names import SEP, key, normalise
+
+RULES = ("known", "same name", "artist", "unknown")
+Song = Union[str, Dict[str, Optional[str]]]
+
+
+class Resolver:
+    def __init__(self, names_dir: Path):
+        import duckdb
+
+        names_dir = Path(names_dir)
+        self.con = duckdb.connect()
+        self.con.execute(
+            "CREATE TABLE recordings AS SELECT item, key, artist_key, idx, track, artist FROM read_parquet(?)",
+            [str(names_dir / "recordings.parquet")])
+        self.con.execute("CREATE TABLE keys AS SELECT key, idx FROM read_parquet(?) WHERE idx IS NOT NULL",
+                         [str(names_dir / "keys.parquet")])
+        self.con.execute("CREATE TABLE artists AS SELECT artist_key, idx, rank FROM read_parquet(?)",
+                         [str(names_dir / "artists.parquet")])
+        for table, column in (("recordings", "item"), ("keys", "key"), ("artists", "artist_key")):
+            self.con.execute(f"CREATE INDEX {table}_{column.replace('_', '')} ON {table} ({column})")
+
+    def resolve(self, songs: Sequence[Song]) -> List[Dict]:
+        """One result per song, in order: {"rule", "idx", "recording_id", "track", "artist", "artist_key"}.
+
+        A song is a recording id string, or a dict with "recording_id" and/or "track" and "artist".
+        "idx" is the known song to use (None when unknown); for "artist" it is the artist's most
+        played known song.
+        """
+        asked = []
+        for s in songs:
+            s = {"recording_id": s} if isinstance(s, str) else dict(s)
+            text_key = key(s.get("track"), s.get("artist")) if s.get("track") or s.get("artist") else None
+            asked.append((s.get("recording_id"), text_key))
+        if not asked:
+            return []
+        rows = self.con.execute(
+            f"""
+            WITH asked AS (SELECT * FROM (VALUES {', '.join(['(?::INTEGER, ?::VARCHAR, ?::VARCHAR)'] * len(asked))}) t(n, item, text_key))
+            SELECT a.n, r.idx AS known_idx, r.track, r.artist,
+                   coalesce(r.key, a.text_key) AS k,
+                   coalesce(r.artist_key, split_part(a.text_key, '{SEP}', 2)) AS ak,
+                   kk.idx AS name_idx, ar.idx AS artist_idx
+            FROM asked a
+            LEFT JOIN recordings r ON r.item = a.item
+            LEFT JOIN keys kk ON kk.key = coalesce(r.key, a.text_key)
+            LEFT JOIN artists ar ON ar.artist_key = coalesce(r.artist_key, split_part(a.text_key, '{SEP}', 2))
+                                 AND ar.rank = 1
+            ORDER BY a.n
+            """,
+            [v for n, (item, k) in enumerate(asked) for v in (n, item, k)],
+        ).fetchall()
+        out = []
+        for (n, known, track, artist, k, ak, by_name, by_artist), (item, _) in zip(rows, asked):
+            if known is not None:
+                rule, idx = "known", known
+            elif by_name is not None:
+                rule, idx = "same name", by_name
+            elif by_artist is not None and ak:
+                rule, idx = "artist", by_artist
+            else:
+                rule, idx = "unknown", None
+            out.append({"rule": rule, "idx": None if idx is None else int(idx), "recording_id": item,
+                        "track": track, "artist": artist, "artist_key": ak or None})
+        return out
+
+    def artist_songs(self, artist_key: str, limit: int = 50) -> List[int]:
+        """An artist's known songs, most played first: the pool a stand-in rule picks from."""
+        return [r[0] for r in self.con.execute(
+            "SELECT idx FROM artists WHERE artist_key = ? ORDER BY rank LIMIT ?", [artist_key, limit]).fetchall()]
+
+    def rules_for_all_recordings(self):
+        """The rule and song for every recording id in the index, in one table, for scoring whole sittings."""
+        return self.con.execute(
+            """
+            SELECT r.item, CASE WHEN r.idx IS NOT NULL THEN 'known' WHEN kk.idx IS NOT NULL THEN 'same name'
+                                WHEN ar.idx IS NOT NULL THEN 'artist' ELSE 'unknown' END AS rule,
+                   coalesce(r.idx, kk.idx, ar.idx) AS idx, r.artist_key
+            FROM recordings r
+            LEFT JOIN keys kk ON kk.key = r.key
+            LEFT JOIN artists ar ON ar.artist_key = r.artist_key AND ar.rank = 1 AND r.artist_key <> ''
+            """
+        ).df()
+
+
+__all__ = ["Resolver", "RULES", "normalise"]

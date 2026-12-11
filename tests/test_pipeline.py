@@ -479,3 +479,45 @@ def test_names_index_every_song_and_find_known_ones_by_text(tmp_path):
     assert artists[artists["artist_key"] == "band"].sort_values("rank")["idx"].tolist() == [vocab["x"], vocab["y"]]
     assert stats["key_finds_the_right_song"] == 1.0 and stats["plays_without_id_matched_to_known_song"] == 0.5
     assert stats["unknown_recordings_left_with_known_artist"] == 1  # "Rare" by Band
+
+
+def test_resolver_rules_in_order(tmp_path):
+    from upnext.names import build
+    from upnext.resolve import Resolver
+
+    rows = [  # (user, ts, recording id or None, msid, track, artist)
+        ("a", 10, "x", "m1", "Song X", "Band"), ("b", 20, "x", "m1", "Song X", "Band"),
+        ("c", 30, "x", "m1", "Song X", "Band"),
+        ("a", 40, "y", "m2", "Song Y", "Band"), ("b", 50, "y", "m2", "Song Y", "Band"),
+        ("c", 60, "x2", "m3", "Song X", "Band"),  # a second id for "Song X": unknown id, same name
+        ("d", 70, "r", "m4", "Rare", "Band"),  # unknown id by a known artist
+        ("d", 80, "z", "m5", "Lonely", "Nobody"),  # unknown id, unknown artist
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "recording_msid", "track", "artist"]).to_parquet(
+        listens / "0.parquet")
+    sessions = tmp_path / "sessions"
+    build_sessions(listens, sessions, min_plays=2, split_ts=500, since=10)
+    build(listens, sessions, tmp_path / "names", since=10)
+    vocab = pd.read_parquet(sessions / "vocab.parquet").set_index("item")["idx"]
+    res = Resolver(tmp_path / "names")
+
+    got = res.resolve(["y", "x2", "r", "z", "never-heard",
+                       {"track": "song x (feat. Guest)", "artist": "BAND"},
+                       {"track": "Brand New", "artist": "Band"},
+                       {"track": "Brand New", "artist": "Stranger"},
+                       {"recording_id": "never-heard", "track": "Song Y", "artist": "Band"},
+                       {"recording_id": "y", "track": "Something Else", "artist": "Nobody"}])
+    assert [(g["rule"], g["idx"]) for g in got] == [
+        ("known", vocab["y"]), ("same name", vocab["x"]), ("artist", vocab["x"]), ("unknown", None),
+        ("unknown", None), ("same name", vocab["x"]), ("artist", vocab["x"]), ("unknown", None),
+        ("same name", vocab["y"]),  # an unheard id falls back to the text given with it
+        ("known", vocab["y"]),  # a known id wins over its text
+    ]
+    assert got[2]["track"] == "Rare" and got[2]["artist_key"] == "band"
+    assert res.resolve([]) == [] and res.artist_songs("band") == [vocab["x"], vocab["y"]]
+    assert [g["rule"] for g in res.resolve(["y", "r"])] == ["known", "artist"]  # ids only, no text at all
+    table = res.rules_for_all_recordings().set_index("item")
+    assert table.loc["x2", "rule"] == "same name" and table.loc["r", "rule"] == "artist"
+    assert table.loc["z", "rule"] == "unknown" and table.loc["y", "idx"] == vocab["y"]
