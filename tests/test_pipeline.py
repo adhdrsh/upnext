@@ -702,3 +702,67 @@ def test_saved_markov_table_ranks_exactly_as_markovnext(tmp_path):
             for t in range(1, len(s)):
                 assert table.recommend(s[:t], 20).tolist() == ref.recommend(s[:t], 20).tolist()
     assert table.recommend(np.array([10**6]), 5).tolist() == ref.pop_.top_[:5].tolist()  # unseen song
+
+
+def test_a_paused_and_resumed_run_ends_exactly_as_an_uninterrupted_one(tmp_path):
+    torch = pytest.importorskip("torch")
+    from upnext.sasrec import SASRecRecommender
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=60, albums=20, days=20)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=3, test_days=4)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    settings = dict(emb_dim=16, layers=1, heads=2, dropout=0.1, lr=5e-3, batch_size=64, max_epochs=4, patience=5,
+                    device="cpu", log_every=0, num_sampled=0, max_positions=300)
+
+    whole = SASRecRecommender(**settings).fit(train)
+    state = tmp_path / "state.pt"
+    first = SASRecRecommender(**settings, resume=state, max_seconds=1e-6).fit(train)  # pauses after one epoch
+    assert not first.finished_ and len(first.history_) == 1 and state.exists()
+    second = SASRecRecommender(**settings, resume=state).fit(train)
+    assert second.finished_ and len(second.history_) == len(whole.history_) == 4
+    for a, b in zip(second.history_, whole.history_):
+        assert a["val_hit@20"] == b["val_hit@20"] and a["train_loss"] == b["train_loss"]
+    for k, v in whole.model_.state_dict().items():
+        assert torch.equal(v, second.model_.state_dict()[k]), k
+    again = SASRecRecommender(**settings, resume=state).fit(train)  # already finished: nothing more to train
+    assert again.finished_ and len(again.history_) == 4
+
+
+def test_open_hybrid_parts_are_the_blend_candidates(tmp_path):
+    torch = pytest.importorskip("torch")
+    from upnext.markov_table import MarkovTable, build
+    from upnext.open_hybrid import sitting_parts, transformer_alone
+    from upnext.sasrec import SASRecRecommender
+    from upnext.standin import transformer_probs
+
+    # open ids 0..11; the transformer knows 0..7; 9 is read as 2 (same name); 10 and 11 are dropped
+    train = [np.array([0, 1, 2, 3]), np.array([1, 10, 2, 9]), np.array([3, 11, 4, 1]), np.array([5, 6, 7, 10])]
+    rows = [(i, p, int(x)) for i, s in enumerate(train) for p, x in enumerate(s)]
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    pd.DataFrame(rows, columns=["session_id", "pos", "item_idx"]).to_parquet(sessions / "train.parquet")
+    build(sessions, tmp_path / "markov")
+    table = MarkovTable(tmp_path / "markov", keep=100)
+    torch.manual_seed(0)
+    model = SASRecRecommender(16, 16, device="cpu", num_items=8, layers=1, heads=2)
+    model.num_items_ = 8
+    model.model_ = model._build_model().eval()
+    to_model = np.array([0, 1, 2, 3, 4, 5, 6, 7, -1, 2, -1, -1])
+
+    s = np.array([10, 1, 9, 11, 2])
+    parts = sitting_parts(model, s, to_model, table, top=5)
+    assert [c for *_, c in parts] == [0, 1, 2, 2]  # usable songs before each question
+    t_ids, t_p, f_ids, f_p, _ = parts[0]
+    assert len(t_ids) == 0 and f_ids.tolist() == table.followers(10)[0].tolist() and not f_p.any()
+    p = transformer_probs(model, np.array([1, 2]))[-1]  # question 3: history 1, 9->2 (11 is dropped)
+    t_ids, t_p, f_ids, f_p, _ = parts[2]
+    assert t_ids.tolist() == p.topk(5).indices.tolist() and np.allclose(t_p, p.topk(5).values.numpy())
+    assert f_ids.tolist() == table.followers(9)[0].tolist()  # Markov reads the open id itself
+    assert np.allclose(f_p, [float(p[i]) if i < 8 else 0.0 for i in f_ids])
+
+    flat = {"sitting": np.zeros(4, np.int32), "answer": s[1:], "used": np.array([0, 1, 2, 2]),
+            "top_ids": np.stack([np.pad(x[0], (0, 5 - len(x[0])), constant_values=-1) for x in parts])}
+    r = transformer_alone(flat, table.top_, k=5)
+    assert r["questions"] == 4 and r["questions_with_no_usable_history"] == 1

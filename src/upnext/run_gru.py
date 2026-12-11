@@ -42,6 +42,11 @@ def main(default_model: str = "gru") -> None:
                     help="starting weights, dropout and batch order; the validation sittings stay the same for every seed")
     ap.add_argument("--threads", type=int, help="limit CPU threads (2 keeps a fanless laptop from overheating)")
     ap.add_argument("--num-sampled", type=int, default=2000, help="random negatives per step; 0 = score every song")
+    ap.add_argument("--max-positions", type=int, default=4000,
+                    help="cap on sittings x length per batch when every song is scored (lower it for a larger vocabulary)")
+    ap.add_argument("--resume", type=Path, help="training-state file: written every epoch, continued from if it exists")
+    ap.add_argument("--max-hours", type=float, help="pause before an epoch that would end past this many hours")
+    ap.add_argument("--skip-test", action="store_true", help="train and save only; no scoring on test sittings")
     ap.add_argument("--out", type=Path, help="default: reports/<model>.json")
     ap.add_argument("--save-model", type=Path, help="default: data/processed/models/<model>.pt")
     args = ap.parse_args()
@@ -66,7 +71,9 @@ def main(default_model: str = "gru") -> None:
 
     started = time.time()
     common = dict(lr=args.lr, batch_size=args.batch_size, max_epochs=args.max_epochs, device=args.device, seed=args.seed,
-                  num_items=vocab, num_sampled=args.num_sampled, checkpoint=args.save_model)
+                  num_items=vocab, num_sampled=args.num_sampled, checkpoint=args.save_model,
+                  max_positions=args.max_positions, resume=args.resume,
+                  max_seconds=args.max_hours * 3600 if args.max_hours else None)
     if name == "sasrec":
         from .sasrec import SASRecRecommender
 
@@ -75,7 +82,21 @@ def main(default_model: str = "gru") -> None:
         gru = GRURecommender(args.emb_dim, args.hidden, **common).fit(train)
     train_seconds = time.time() - started
     args.save_model.parent.mkdir(parents=True, exist_ok=True)
+    if not gru.finished_:
+        # Paused by the time budget: the best weights so far are in the checkpoint, the full state in
+        # --resume. Run the same command again (with the resume file in place) to continue.
+        print(f"PAUSED after {len(gru.history_)} epochs; rerun with --resume {args.resume} to continue", flush=True)
+        return
     gru.save(args.save_model)
+    if args.skip_test:
+        (args.out.parent).mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({"_setup": {"model": name, "emb_dim": gru.emb_dim, **gru._extra_config(),
+                                                   "seed": args.seed, "batch_size": args.batch_size,
+                                                   "num_sampled": args.num_sampled, "max_positions": args.max_positions,
+                                                   "songs": vocab, "train_sessions_used": len(train),
+                                                   "device": str(gru.device), "epochs": gru.history_}}, indent=2))
+        print(f"trained; test scoring skipped; saved {args.save_model} and {args.out}")
+        return
 
     hit, mrr = f"hit@{args.k}", f"mrr@{args.k}"
     gru_scores = session_scores(gru, test, args.k, args.max_test_sessions)

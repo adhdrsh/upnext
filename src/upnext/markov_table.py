@@ -26,13 +26,23 @@ from typing import Optional
 import numpy as np
 
 
-def build(sessions_dir: Path, out_dir: Path, max_session_id: Optional[int] = None) -> dict:
-    """Count the pairs of train.parquet. max_session_id: only sittings with a smaller id (for checks)."""
+def build(sessions_dir: Path, out_dir: Path, max_session_id: Optional[int] = None,
+          exclude_session_ids=None) -> dict:
+    """Count the pairs of train.parquet. max_session_id: only sittings with a smaller id (for checks).
+    exclude_session_ids: sittings left out (validation sittings, when the table is used for tuning)."""
     import duckdb
 
     out_dir.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
-    where = f"WHERE session_id < {int(max_session_id)}" if max_session_id is not None else ""
+    conditions = []
+    if max_session_id is not None:
+        conditions.append(f"session_id < {int(max_session_id)}")
+    if exclude_session_ids is not None:
+        import pandas as pd
+
+        con.register("excluded", pd.DataFrame({"session_id": np.asarray(exclude_session_ids, dtype=np.int64)}))
+        conditions.append("session_id NOT IN (SELECT session_id FROM excluded)")
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     # A play's place in the order MarkovNext visits sittings: by sitting, then position (pos < 50).
     con.execute(
         f"""CREATE TABLE plays AS SELECT session_id, pos, item_idx AS song,

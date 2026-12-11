@@ -9,6 +9,8 @@ Check your work with:
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 from torch import nn
 
@@ -77,8 +79,15 @@ class GRURecommender:
                  max_epochs: int = 5, patience: int = 1, val_share: float = 0.02, max_val: int = 5000,
                  device: str = "auto", seed: int = 0, split_seed: int = 0, log_every: int = 500,
                  num_items: int = 0, num_sampled: int = 2000, checkpoint=None,
-                 max_positions: int = 4000):
+                 max_positions: int = 4000, resume=None, max_seconds=None):
         self.max_positions = max_positions
+        # resume: a file holding the full training state (weights, optimiser, random states, epoch,
+        # early-stopping counters), written after every epoch. If it exists when fit() starts, training
+        # continues from it, and ends exactly as an uninterrupted run would (tested on the CPU).
+        # max_seconds: stop before an epoch that would end past this budget, leaving the resume file.
+        # Together they split a run longer than one cloud session into two. finished_ says whether
+        # training reached its end (early stop or max_epochs) or only paused.
+        self.resume, self.max_seconds, self.finished_ = resume, max_seconds, False
         # checkpoint: if given, the best weights so far are written to this path after
         # every epoch that improves, so an interrupted run still leaves a usable model.
         self.checkpoint = checkpoint
@@ -186,7 +195,43 @@ class GRURecommender:
         self.model_ = self._build_model().to(self.device)
         optimizer = torch.optim.Adam(self.model_.parameters(), lr=self.lr)
         best_hit, best_state, bad_epochs = -1.0, None, 0
-        for epoch in range(1, self.max_epochs + 1):
+        first_epoch, stopped, session_start = 1, False, time.time()
+        if self.resume is not None and Path(self.resume).exists():
+            saved = torch.load(self.resume, map_location="cpu", weights_only=False)
+            self.model_.load_state_dict(saved["model"])
+            optimizer.load_state_dict(saved["optimizer"])
+            best_hit, best_state, bad_epochs = saved["best_hit"], saved["best_state"], saved["bad_epochs"]
+            self.history_ = saved["history"]
+            rng.bit_generator.state = saved["numpy_rng"]
+            torch.set_rng_state(saved["torch_rng"])
+            if saved.get("cuda_rng") is not None and torch.cuda.is_available():
+                torch.cuda.set_rng_state_all(saved["cuda_rng"])
+            first_epoch, stopped = saved["epoch"] + 1, saved["stopped"]
+            print(f"resumed from {self.resume} after epoch {saved['epoch']} (best val hit@20 {best_hit:.4f})", flush=True)
+
+        def save_state(epoch, stopped):
+            if self.resume is None:
+                return
+            state = {"model": self.model_.state_dict(), "optimizer": optimizer.state_dict(), "best_hit": best_hit,
+                     "best_state": best_state, "bad_epochs": bad_epochs, "history": self.history_,
+                     "numpy_rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
+                     "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+                     "epoch": epoch, "stopped": stopped}
+            tmp = Path(str(self.resume) + ".tmp")
+            torch.save(state, tmp)
+            tmp.replace(self.resume)  # never leave a half-written file behind
+
+        self.finished_ = True
+        for epoch in range(first_epoch, self.max_epochs + 1):
+            if stopped:
+                break
+            if self.max_seconds is not None and epoch > first_epoch:
+                last = self.history_[-1]["seconds"]
+                if time.time() - session_start + 1.1 * last > self.max_seconds:
+                    print(f"time budget: epoch {epoch} would end past {self.max_seconds / 3600:.1f} h; pausing "
+                          f"with the training state in {self.resume}", flush=True)
+                    self.finished_ = False
+                    break
             started, running, steps = time.time(), 0.0, 0
             # Group sittings of similar length into the same batch (less padding), then shuffle the batches.
             shuffled = rng.permutation(train_idx)
@@ -219,7 +264,8 @@ class GRURecommender:
                 bad_epochs += 1
                 if bad_epochs > self.patience:
                     print("validation stopped improving; stopping early", flush=True)
-                    break
+                    stopped = True
+            save_state(epoch, stopped)
         self.model_.load_state_dict(best_state)
         self.model_.eval()
         return self

@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000): steps 5 and 6 done. On sittings that keep every song heard in training, 40% of answers are outside the 100,000, and today's systems score 0.187 to 0.199 hit@20 (best possible at 100,000 songs: 0.563; at 425,461: 0.797). Step 7: Markov counted over all songs and saved (34 MB, ranks exactly as `MarkovNext`) scores 0.287, the new bar for the hybrid |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000): steps 5 and 6 done. On sittings that keep every song heard in training, 40% of answers are outside the 100,000, and today's systems score 0.187 to 0.199 hit@20 (best possible at 100,000 songs: 0.563; at 425,461: 0.797). Step 7: Markov counted over all songs and saved (34 MB, ranks exactly as `MarkovNext`) scores 0.287, the new bar for the hybrid. Step 8 (transformer over 425,461 songs) is ready to run on Kaggle, with resume |
 
 ## First results on real data
 
@@ -490,6 +490,8 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/standin.py` | scores dropping unknown songs against same-name matches and artist stand-ins |
 | `src/upnext/open_task.py` | the open task: answers among all 2.1 million songs, its ceilings, and today's systems scored on it |
 | `src/upnext/markov_table.py` | Markov over every song, counted once in DuckDB and saved; ranks exactly as `MarkovNext` |
+| `src/upnext/open_hybrid.py` | inputs for the 425,461-song transformer run, and its part of the hybrid blend on the open task |
+| `notebooks/train_open_gpu.ipynb` | the 425,461-song transformer on a Kaggle GPU (bundle: `scripts/make_open_bundle.sh`) |
 | `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
 | `src/upnext/api.py` | HTTP API: `/health`, `/songs`, `/recommend`, `/replay`; `python -m upnext.api` |
 | `src/upnext/static/demo.html` | the demo page, served at `/` |
