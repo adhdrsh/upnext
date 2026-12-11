@@ -1,0 +1,63 @@
+# Plan: an API and a demo for the finished models
+
+Status: **planned, not started** (11 December 2026).
+
+## Why
+
+Every result so far is offline: scores on recorded sittings. The API and demo show the study's best system answering a real question, "given these songs, what next?", and make one study finding visible: Markov and the transformer win in different places. They are a showcase for the write-up and the viva, not a product.
+
+## What it is and is not
+
+- **Is:** a small local HTTP service around the frozen models, a one-page demo in the browser, and two measurements (does the service give the same answers as the evaluation code, and how fast is it on the laptop).
+- **Is not:** a public deployment, user accounts, online learning, new models or retuning. Nothing here changes a reported number. No test score is computed or re-read to make a choice.
+
+## Frozen inputs
+
+| What | File | Why this one |
+|---|---|---|
+| Default system | Markov + transformer blend, weight 0.3 on Markov | best hit rate measured (0.361; held on the untouched sittings) |
+| Transformer | `data/processed/models/sasrec_128.pt` (seed 0) | the run every seed-0 table uses; the seeds differ by about 0.003 |
+| Markov | refit from `data/processed/sessions/train.parquet` (`MarkovProbs`, keep 100) | the same counts the blend was tuned and scored with |
+| Also offered, for comparison | Markov alone, transformer alone | the two parts of the blend, so the demo can show where each wins |
+| Song names | new `data/processed/catalogue.parquet`, built from `data/processed/listens` | `vocab.parquet` holds only recording ids |
+
+The GRU and the GRU blend are left out: the transformer blend beats the GRU blend on hit rate. The GRU blend keeps the best MRR, so this is a choice for the demo, not a claim that one system is best.
+
+## Steps
+
+Each step ends in a commit. A step is done when its check passes.
+
+1. **Catalogue.** `scripts/build_catalogue.py`: for each of the 100,000 vocabulary recordings, the most frequent (track, artist) among its training-period listens, plus its play count. Check: every vocabulary id has a row; report how many have no name (expected few, because the vocabulary requires a recording id).
+2. **One recommender object.** `src/upnext/serve.py`: loads the transformer, fits or loads Markov, loads the catalogue, and answers `recommend(history_ids, k, system)`. Rules:
+   - Unknown recording ids are dropped and listed back, not an error.
+   - Only the last 50 songs are used, the longest sitting the models were trained on.
+   - An empty history (or none known) falls back to popularity, and says so.
+   - Each result carries its Markov probability, its transformer probability and whether it followed the last song in training ("seen pair"). That is what lets the demo show the slice finding.
+   - Check, the important one: for 1,000 test prefixes, `serve.recommend` returns the same top 20, in the same order, as the evaluation code (`Blend.recommend`, `MarkovNext`, the transformer's `recommend`). Done means identical lists for all three systems. Nothing is chosen from these prefixes, so using test sittings does not touch the study's results.
+3. **HTTP API.** `src/upnext/api.py` with FastAPI and uvicorn, as a new optional extra `serve`. Endpoints:
+   - `GET /health`: models loaded, their files and the blend weight.
+   - `GET /songs?q=...`: search the catalogue by track or artist, top 20 by plays.
+   - `POST /recommend`: body `{"history": [recording ids], "k": 20, "system": "blend" | "markov" | "transformer"}`; returns the ranked songs with names, both probabilities and the seen-pair flag, plus any dropped ids.
+   - Check: tests with FastAPI's test client on the synthetic data (`synth_sessions`) so they run without the real dump; the existing 15 tests still pass.
+4. **Demo page.** One static HTML page served by the API, no build step. Two modes:
+   - *Build a sitting:* search songs, add them in order, see the next 20 from each system side by side, with the seen-pair flag shown.
+   - *Replay a sitting:* step through a test sitting song by song and show where the real next song ranked under each system. Test sittings, because Markov was fitted on the training sittings and would look unfairly good on them. This is the slice analysis made visible: on seen pairs Markov usually ranks it higher, on unseen pairs only the transformer can.
+   - Check: open it in the browser, run both modes, screenshot for the README.
+5. **Measure.** On the laptop CPU, two threads, as for the other runs: load time, memory after load, and latency (median and 95th percentile) of `/recommend` over the 1,000 prefixes from step 2, per system. Report in the README.
+6. **Write up.** README section and status row. The abstract and study guide are updated at the next checkpoint, not in this step.
+
+## Decisions to make before step 3
+
+- **FastAPI or the standard library.** FastAPI adds two dependencies but gives request checking and a docs page for free. Python here is 3.9, which current FastAPI supports. Recommended: FastAPI, as an optional extra so the study code does not need it.
+- **Refit Markov at start-up or save it.** Fitting on the training sittings is quick but should be measured in step 2. If it takes more than about 10 seconds, save it once to a file.
+- **Which seed to serve.** Seed 0 is proposed because every seed-0 table describes it. Any seed would do: they differ by about 0.003.
+
+## Risks
+
+- **Names are messy.** One recording id can carry several spellings. Taking the most frequent is a guess at the canonical name, and the demo should not be read as a catalogue.
+- **The demo can mislead.** A hand-built sitting is not a recorded one, and one good-looking list says nothing about hit rate. The page states the measured scores next to the lists.
+- **The catalogue is a snapshot** of 15 days and the 100,000 most-played recordings. Songs outside it cannot be asked about, and the page says so.
+
+## Out of scope
+
+Hosting it publicly, cover art or audio, retraining on newer data, personalisation by listener, and the open decisions in the README (repeats, session gap) — the service follows whatever the study uses.

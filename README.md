@@ -19,7 +19,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
-| API and demo | not started |
+| API and demo | planned (`docs/api_demo_plan.md`), not started |
 
 ## First results on real data
 
