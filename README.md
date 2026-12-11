@@ -252,11 +252,28 @@ Hit rate at 20 by slice (`reports/slices_sasrec.json`), with the transformer-min
 - **Its lead over the GRU does not grow with history.** Transformer minus GRU is +0.034 after one song, +0.037 after 2 to 4, +0.037 after 5 to 9 and +0.035 after ten or more (paired, from the two per-question tables). The gain is already there when there is only one song to look at, so reaching earlier songs directly does not explain why the transformer beats the GRU.
 - **The blend beats Markov in every slice,** by +0.014 to +0.055.
 
-These are descriptions of where the scores differ, not tested explanations. The slices use the seed-0 transformer only; they were not repeated for seeds 1 and 2.
+The table and bullets above use the seed-0 transformer. Seeds 1 and 2 were sliced the same way, each with its own blend weight (`reports/slices_sasrec_s1.json`, `reports/slices_sasrec_s2.json`):
+
+| Finding | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| Transformer on unseen pairs | 0.058 | 0.057 | 0.055 |
+| Transformer minus Markov, pair seen | -0.072 | -0.062 | -0.071 |
+| Transformer minus Markov, 1 song heard | -0.011 | -0.008 | -0.011 |
+| Transformer minus Markov, 10 or more | +0.021 | +0.024 | +0.021 |
+| Transformer minus Markov, answer ranked below 10,000 | -0.003 (-0.006 to -0.0004) | +0.000 (-0.003 to +0.003) | -0.002 (-0.005 to +0.000) |
+| Transformer minus GRU, 1 song / 10 or more | +0.034 / +0.035 | +0.036 / +0.038 | +0.033 / +0.036 |
+| Blend minus Markov, smallest to largest slice gap | +0.014 to +0.055 | +0.013 to +0.053 | +0.011 to +0.051 |
+
+- **Every finding in the bullets holds in all three seeds.** In each one the transformer trails Markov after one song and on seen pairs, leads after ten or more songs, and scores 0.055 to 0.058 on unseen pairs. Its lead over the GRU is flat across history. The blend beats Markov in every slice, with every paired interval above zero.
+- **One small result does not hold.** Seed 0 trailed Markov on the rarest answers (ranked below 10,000) by 0.003 with an interval just below zero. Seeds 1 and 2 put that gap at +0.000 and -0.002, with intervals that include zero. Read it as level with Markov.
+- The transformer-minus-GRU comparison reuses the one GRU run, so it varies only the transformer's seed.
+
+These are descriptions of where the scores differ, not tested explanations.
 
 ```bash
 .venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/sasrec_128.pt --max-val-sessions 5000 --out reports/blend_sasrec.json
 .venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128.pt --blend-report reports/blend_sasrec.json --cache data/processed/questions_sasrec.parquet --out reports/slices_sasrec.json
+.venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128_s1.pt --blend-report reports/blend_sasrec_s1.json --cache data/processed/questions_sasrec_s1.parquet --out reports/slices_sasrec_s1.json
 ```
 
 ## Setup
