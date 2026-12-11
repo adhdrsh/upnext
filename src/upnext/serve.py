@@ -8,6 +8,15 @@ Three systems, each ranked exactly as the evaluation code ranked it:
 check_serve.py confirms on test prefixes that the lists are identical to the evaluation code's.
 Nothing here is tuned: the weight comes from the saved blend report.
 
+A history item is a recording id, or track and artist text (or both). With the name index loaded
+(resolve.py), each is resolved by the rules all-songs plan step 3 chose on test:
+  known        a recording id among the 100,000 known songs: used
+  same name    otherwise, its name matches a known song: that song is used
+  artist only  otherwise, the artist has known songs: skipped, because standing one of them in
+               made every system worse (reports/standin_test.json)
+  unknown      otherwise: skipped
+The response lists the resolution of every item. Without the index, only known recording ids are used.
+
 Every result also carries what the demo needs to show where each system wins: the Markov and
 model probabilities and whether the song ever followed the last one in training (the "pair seen
 in training" slice).
@@ -17,7 +26,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Union
 
 import numpy as np
 
@@ -27,12 +36,22 @@ from .sessions import load_sessions
 
 SYSTEMS = ("blend", "markov", "transformer")
 MAX_HISTORY = 50  # the longest sitting the models were trained and scored on
+USED = ("known", "same name")
+RULE_NAMES = {"known": "known", "same name": "same name", "artist": "artist only", "unknown": "unknown"}
+NOTES = {
+    "known": None,
+    "same name": "not among the known recordings, but its name matches a known song, which is used",
+    "artist only": "the artist has known songs, but standing one in made recommendations worse, so it is skipped",
+    "unknown": "not a known song or artist, so it is skipped",
+}
+Item = Union[str, Dict[str, Optional[str]]]
 
 
 class Recommender:
     def __init__(self, model, train: Sequence[np.ndarray], catalogue, weight: float, top: int = 100,
-                 test: Optional[Sequence[np.ndarray]] = None):
+                 test: Optional[Sequence[np.ndarray]] = None, resolver=None):
         t = time.time()
+        self.resolver = resolver  # resolve.Resolver over every song heard in training, or None
         self.test = list(test) if test is not None else []  # for the demo's replay; never used to choose anything
         self.model, self.weight, self.top = model, weight, top
         self.markov = MarkovNext().fit(train)          # ranking, as in the results tables
@@ -45,17 +64,20 @@ class Recommender:
 
     @classmethod
     def from_files(cls, sessions_dir: Path, model_path: Path, blend_report: Path, catalogue_path: Path,
-                   device: str = "cpu") -> "Recommender":
+                   device: str = "cpu", names_dir: Optional[Path] = None) -> "Recommender":
         import pandas as pd
 
+        from .resolve import Resolver
         from .sasrec import load_model
 
         setup = json.loads(Path(blend_report).read_text())["_setup"]
         assert setup["model"] == Path(model_path).name, f"{blend_report} was tuned for {setup['model']}"
         rec = cls(load_model(model_path, device), load_sessions(Path(sessions_dir) / "train.parquet"),
                   pd.read_parquet(catalogue_path), setup["weight"],
-                  test=load_sessions(Path(sessions_dir) / "test.parquet"))
-        rec.files = {"model": str(model_path), "blend_report": str(blend_report), "catalogue": str(catalogue_path)}
+                  test=load_sessions(Path(sessions_dir) / "test.parquet"),
+                  resolver=Resolver(names_dir) if names_dir is not None else None)
+        rec.files = {"model": str(model_path), "blend_report": str(blend_report), "catalogue": str(catalogue_path),
+                     "names": str(names_dir) if names_dir is not None else None}
         return rec
 
     # ---- ranking, by song index ---------------------------------------------------------------
@@ -89,20 +111,44 @@ class Recommender:
 
     # ---- the API's view: recording ids in, named songs out --------------------------------------
 
-    def resolve(self, recording_ids: Sequence[str]):
-        known = [self.index[r] for r in recording_ids if r in self.index]
-        return known, [r for r in recording_ids if r not in self.index]
+    def resolve(self, items: Sequence[Item]):
+        """(song indices used, in order; one resolution per item, in order)."""
+        items = [{"recording_id": it} if isinstance(it, str) else dict(it) for it in items]
+        if self.resolver is not None:
+            found = self.resolver.resolve(items)
+        else:
+            found = [{"rule": "known", "idx": self.index[it["recording_id"]]} if it.get("recording_id") in self.index
+                     else {"rule": "unknown", "idx": None} for it in items]
+        used, out = [], []
+        for it, f in zip(items, found):
+            rule = RULE_NAMES[f["rule"]]
+            entry = {"given": {k: it.get(k) for k in ("recording_id", "track", "artist")}, "rule": rule,
+                     "used": rule in USED, "note": NOTES[rule], "song": None, "heard_as": None}
+            if entry["used"]:
+                used.append(int(f["idx"]))
+                entry["song"] = self.describe([f["idx"]])[0]
+            if rule != "known" and f.get("track") is not None:  # the usual spelling of an unknown id
+                entry["heard_as"] = {"track": f.get("track"), "artist": f.get("artist")}
+            out.append(entry)
+        return used, out
 
-    def recommend(self, recording_ids: Sequence[str], k: int = 20, system: str = "blend") -> Dict:
+    @staticmethod
+    def _label(given: Dict) -> str:
+        if given.get("recording_id"):
+            return given["recording_id"]
+        return " - ".join(x for x in (given.get("track"), given.get("artist")) if x)
+
+    def recommend(self, recording_ids: Sequence[Item], k: int = 20, system: str = "blend") -> Dict:
         if system not in SYSTEMS:
             raise ValueError(f"system must be one of {SYSTEMS}")
         k = int(k)
         if not 1 <= k <= 100:
             raise ValueError("k must be between 1 and 100")
-        history, dropped = self.resolve(recording_ids)
+        history, resolution = self.resolve(recording_ids)
         used = history[-MAX_HISTORY:]
+        dropped = [self._label(r["given"]) for r in resolution if not r["used"]]
         out = {"system": system, "k": k, "used": len(used), "dropped": dropped,
-               "ignored_as_too_old": len(history) - len(used), "fallback": None}
+               "ignored_as_too_old": len(history) - len(used), "fallback": None, "resolution": resolution}
         if not used:
             out["fallback"] = "popularity: no known song in the history"
             ids, probs, last = self.markov.pop_.top_[:k], None, None
@@ -120,8 +166,8 @@ class Recommender:
         def text(v):  # a missing name reads back from Parquet as NaN
             return v if isinstance(v, str) else None
 
-        return [{"recording_id": r.item, "track": text(r.track), "artist": text(r.artist), "plays": int(r.plays)}
-                for r in rows.itertuples()]
+        return [{"recording_id": r.item, "track": text(r.track), "artist": text(r.artist), "plays": int(r.plays),
+                 "recommendable": True} for r in rows.itertuples()]
 
     def _annotate(self, ids, last: Optional[int], probs) -> List[Dict]:
         f_ids, f_p = self.followers.lookup(last) if last is not None else (np.empty(0, np.int64), np.empty(0))
@@ -169,7 +215,12 @@ class Recommender:
                 "steps": steps, "hits": hits}
 
     def search(self, query: str, limit: int = 20) -> List[Dict]:
-        """Songs whose track or artist contains the query (case ignored), most played first."""
+        """Songs whose track or artist contains the query (case ignored), most played first. With the
+        name index loaded, every song heard in training, each marked whether it can be recommended."""
+        if self.resolver is not None:
+            return [{"recording_id": r["recording_id"], "track": r["track"], "artist": r["artist"],
+                     "plays": r["plays"], "recommendable": r["idx"] is not None}
+                    for r in self.resolver.search(query, limit)]
         q = query.strip().lower()
         if not q:
             return []

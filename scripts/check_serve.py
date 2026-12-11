@@ -38,7 +38,8 @@ def main() -> None:
     torch.set_num_threads(2)
     t = time.time()
     rec = Recommender.from_files(SESSIONS, ROOT / "data/processed/models/sasrec_128.pt",
-                                 ROOT / "reports/blend_sasrec.json", ROOT / "data/processed/catalogue.parquet")
+                                 ROOT / "reports/blend_sasrec.json", ROOT / "data/processed/catalogue.parquet",
+                                 names_dir=ROOT / "data/processed/names")  # the service as it runs: with the name index
     load_seconds = time.time() - t
     print(f"loaded in {load_seconds:.1f} s (Markov fits {rec.fit_seconds:.1f} s), weight {rec.weight}", flush=True)
 
@@ -77,8 +78,8 @@ def main() -> None:
         # the full API path: recording ids in, the same list out
         ids = rec.catalogue["item"].to_numpy()[prefix].tolist()
         out = rec.recommend(ids, K, "blend")
-        via_ids += [x["recording_id"] for x in out["results"]] == rec.catalogue["item"].to_numpy()[
-            rec.ranked(prefix, K, "blend")].tolist()
+        via_ids += ([x["recording_id"] for x in out["results"]] == rec.catalogue["item"].to_numpy()[
+            rec.ranked(prefix, K, "blend")].tolist() and all(r["rule"] == "known" for r in out["resolution"]))
         if (n + 1) % 200 == 0:
             print(f"  {n + 1} prefixes", flush=True)
 

@@ -18,6 +18,7 @@ import json
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -27,7 +28,7 @@ import pandas as pd
 from upnext.sessions import load_sessions
 
 ROOT = Path(__file__).resolve().parents[1]
-PORT, K, N, REPLAYS = 8123, 20, 1000, 50
+PORT, K, N, REPLAYS, SEARCHES = 8123, 20, 1000, 50, 200
 URL = f"http://127.0.0.1:{PORT}"
 
 
@@ -56,11 +57,18 @@ def main() -> None:
     sessions = ROOT / "data/processed/sessions"
     test = load_sessions(sessions / "test.parquet")
     items = pd.read_parquet(sessions / "vocab.parquet").sort_values("idx")["item"].to_numpy()
+    cat = pd.read_parquet(ROOT / "data/processed/catalogue.parquet").sort_values("idx")
+    names = [{"track": t, "artist": a} for t, a in zip(cat["track"], cat["artist"])]
     rng = np.random.default_rng(1)  # the same prefixes as check_serve.py
     prefixes = []
     for i in rng.choice(len(test), N, replace=False):
         s = test[i]
         prefixes.append(items[s[: int(rng.integers(1, len(s)))]].tolist())
+    # the same histories given as track and artist text instead of ids
+    by_id = dict(zip(items, names))
+    as_text = [[by_id[x] for x in p] for p in prefixes]
+    # searches: the first word of random known artists' names, as someone might start typing
+    queries = [str(a).split()[0][:12] for a in cat["artist"].dropna().sample(SEARCHES, random_state=1)]
 
     started = time.time()
     server = subprocess.Popen([sys.executable, "-m", "upnext.api", "--port", str(PORT), "--threads", "2"], cwd=ROOT,
@@ -90,6 +98,21 @@ def main() -> None:
                 assert len(out["results"]) == K and not out["dropped"]
             latency[system] = summary(times)
             print(f"  {system}: {latency[system]}", flush=True)
+        times, used = [], 0
+        for p in as_text:
+            t = time.perf_counter()
+            out = post("/recommend", {"history": p, "k": K, "system": "blend"})
+            times.append(time.perf_counter() - t)
+            used += out["used"] == len(p)
+        latency["blend_with_text_items"] = {**summary(times), "histories_fully_resolved": used}
+        print(f"  blend, text items: {latency['blend_with_text_items']}", flush=True)
+        times = []
+        for q in queries:
+            t = time.perf_counter()
+            get("/songs?" + urllib.parse.urlencode({"q": q, "limit": 12}))
+            times.append(time.perf_counter() - t)
+        latency["songs_search"] = summary(times)
+        print(f"  search: {latency['songs_search']}", flush=True)
         times, steps = [], 0
         for seed in range(REPLAYS):
             t = time.perf_counter()
@@ -105,7 +128,7 @@ def main() -> None:
     report = {"machine": "the project laptop, CPU, 2 torch threads", "prefixes": N, "k": K,
               "startup_seconds": round(startup, 1), "loading_seconds_reported_by_server": health["start_seconds"],
               "memory_mb_after_startup": round(rss_loaded), "memory_mb_after_requests": round(rss_after),
-              "latency": latency,
+              "searchable_songs": health.get("searchable_songs"), "latency": latency,
               "note": "client-side timing, one request at a time, over HTTP on 127.0.0.1; prefixes as in check_serve.py"}
     (ROOT / "reports/api_timing.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

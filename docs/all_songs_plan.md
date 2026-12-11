@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **steps 1 to 3 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done** (11 December 2026); Part 2 not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -92,7 +92,16 @@ Goal: a history can contain any song, given as a recording id or as track and ar
    - **Conclusion.** Guessing a song from its artist makes recommendations worse, and the more a system leans on the last song, the worse it gets. The service keeps dropping songs known only by their artist. It uses same-name matches, which are harmless and let a song typed as text count. An artist's songs remain useful as a *search* aid, but not as model input.
 4. **Service.** `serve.py` and `/recommend` accept `{"recording_id": ...}` or `{"track": ..., "artist": ...}` items and report the resolution of each. `/songs` searches all 2.1 million recordings and marks which ones can be recommended. The demo shows unknown songs in the sitting with their resolution. Repeat `check_serve.py` on known songs to show nothing changed for them; add tests for each resolution path.
 
-Done when the service accepts any song, says what it did with it, and the README reports whether stand-ins help, with numbers.
+   - *Done.* `serve.py` resolves each history item with `resolve.py` by the rules step 3 chose. "known" and "same name" items are used; "artist only" and "unknown" items are skipped. Every response lists each item's rule and a note on why, plus the known song used, or the usual name of an unknown id. `dropped` still lists what was skipped. Without the name index (`--names none`), the service accepts known ids only, as before.
+   - `/recommend` accepts a recording id string, or an object with `recording_id` and/or `track` and `artist`; an object with neither is refused with 422. `/songs` searches all 2,126,029 recordings and marks each `recommendable`. `/health` reports `searchable_songs`.
+   - The demo tags songs that cannot be recommended in search results. In the sitting, it marks same-name matches and greys out skipped songs, with the reason on hover. Screenshot: `docs/img/demo_any_song.jpg`.
+   - *Check passed.* With the name index loaded, `check_serve.py` again finds all three systems identical to the evaluation code on 1,000 test prefixes. The recording-id path is identical too, with every id resolved as "known".
+   - *A bug found live:* the demo sends its three requests at once, and they shared one DuckDB connection across the API's threads. One request failed with a server error. The resolver now gives each thread its own cursor, and a test sends 200 requests from 8 threads.
+   - *Speed and memory* (`reports/api_timing.json`): ready in 14.1 s. Memory is 1.16 GB after start-up and 1.55 GB after the requests. `/recommend` takes a median of about 12 ms by id (it was 5 ms), and 27 ms when the same histories are given as text; all 1,000 text histories resolved fully. Search over 2.1 million songs takes a median of 175 ms.
+   - *Limits kept:* search matches the track or the artist, not both at once. Plays that never had a recording id (such as RM's "Wild Flower", 37,790 plays) cannot be found by search, though their text can be given as input and then resolves as "artist only".
+   - Tests: one new test covers every rule through the service and the API, search marking, literal wildcards, 422 on an empty item, and concurrent requests. 25 tests pass.
+
+Done when the service accepts any song, says what it did with it, and the README reports whether stand-ins help, with numbers. **Done.**
 
 ## Part 2: recommend beyond the 100,000, as a hybrid
 

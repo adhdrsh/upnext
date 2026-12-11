@@ -23,7 +23,7 @@
     }
   },
   "recording_id_path_identical": 1000,
-  "load_seconds": 11.2,
-  "markov_fit_seconds": 10.0,
+  "load_seconds": 12.9,
+  "markov_fit_seconds": 9.9,
   "passed": true
 }

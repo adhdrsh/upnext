@@ -16,6 +16,7 @@ recording ids as Python strings would cost far more memory than the tables thems
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Union
 
@@ -30,16 +31,26 @@ class Resolver:
         import duckdb
 
         names_dir = Path(names_dir)
-        self.con = duckdb.connect()
-        self.con.execute(
-            "CREATE TABLE recordings AS SELECT item, key, artist_key, idx, track, artist FROM read_parquet(?)",
+        self._main = con = duckdb.connect()
+        self._local = threading.local()
+        con.execute(
+            "CREATE TABLE recordings AS SELECT item, key, artist_key, idx, track, artist, plays FROM read_parquet(?)",
             [str(names_dir / "recordings.parquet")])
-        self.con.execute("CREATE TABLE keys AS SELECT key, idx FROM read_parquet(?) WHERE idx IS NOT NULL",
-                         [str(names_dir / "keys.parquet")])
-        self.con.execute("CREATE TABLE artists AS SELECT artist_key, idx, rank FROM read_parquet(?)",
-                         [str(names_dir / "artists.parquet")])
+        con.execute("CREATE TABLE keys AS SELECT key, idx FROM read_parquet(?) WHERE idx IS NOT NULL",
+                    [str(names_dir / "keys.parquet")])
+        con.execute("CREATE TABLE artists AS SELECT artist_key, idx, rank FROM read_parquet(?)",
+                    [str(names_dir / "artists.parquet")])
         for table, column in (("recordings", "item"), ("keys", "key"), ("artists", "artist_key")):
-            self.con.execute(f"CREATE INDEX {table}_{column.replace('_', '')} ON {table} ({column})")
+            con.execute(f"CREATE INDEX {table}_{column.replace('_', '')} ON {table} ({column})")
+
+    @property
+    def con(self):
+        """A DuckDB cursor for the calling thread: one connection must not be used by two threads at once,
+        and the API answers requests on several threads."""
+        cur = getattr(self._local, "cur", None)
+        if cur is None:
+            cur = self._local.cur = self._main.cursor()
+        return cur
 
     def resolve(self, songs: Sequence[Song]) -> List[Dict]:
         """One result per song, in order: {"rule", "idx", "recording_id", "track", "artist", "artist_key"}.
@@ -84,6 +95,23 @@ class Resolver:
             out.append({"rule": rule, "idx": None if idx is None else int(idx), "recording_id": item,
                         "track": track, "artist": artist, "artist_key": ak or None})
         return out
+
+    def search(self, query: str, limit: int = 20) -> List[Dict]:
+        """Recordings whose track or artist contains the query (case ignored), most played first,
+        among every recording heard in training. "idx" is None for songs that cannot be recommended."""
+        q = query.strip()
+        if not q:
+            return []
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = self.con.execute(
+            "SELECT item, track, artist, plays, idx FROM recordings "
+            "WHERE track ILIKE ? ESCAPE '\\' OR artist ILIKE ? ESCAPE '\\' ORDER BY plays DESC, idx NULLS LAST, item LIMIT ?",
+            [like, like, int(limit)]).fetchall()
+        return [{"recording_id": item, "track": track, "artist": artist, "plays": int(plays),
+                 "idx": None if idx is None else int(idx)} for item, track, artist, plays, idx in rows]
+
+    def size(self) -> int:
+        return self.con.execute("SELECT count(*) FROM recordings").fetchone()[0]
 
     def artist_songs(self, artist_key: str, limit: int = 50) -> List[int]:
         """An artist's known songs, most played first: the pool a stand-in rule picks from."""

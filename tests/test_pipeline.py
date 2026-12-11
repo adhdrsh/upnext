@@ -582,3 +582,69 @@ def test_transformer_reads_replaced_song_vectors_causally():
     other[2] = torch.randn(16)
     swapped = transformer_probs(rec, seq, mask, other)
     assert torch.allclose(swapped[:2], plain[:2]) and not torch.allclose(swapped[2:], plain[2:])
+
+
+def test_service_and_api_take_any_song_and_say_what_they_did(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from upnext.api import create_app
+    from upnext.catalogue import build as build_catalogue
+    from upnext.names import build as build_names
+    from upnext.resolve import Resolver
+    from upnext.sasrec import SASRecRecommender
+    from upnext.serve import Recommender
+
+    rows = [  # (user, ts, recording id, msid, track, artist): x and y known; x2 is x by name; r by Band; z unknown
+        ("a", 10, "x", "m1", "Song X", "Band"), ("b", 20, "x", "m1", "Song X", "Band"), ("c", 30, "x", "m1", "Song X", "Band"),
+        ("a", 40, "y", "m2", "Song Y", "Band"), ("b", 50, "y", "m2", "Song Y", "Band"),
+        ("c", 60, "x2", "m3", "Song X", "Band"), ("d", 70, "r", "m4", "Rare", "Band"), ("d", 80, "z", "m5", "Lonely", "Nobody"),
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "recording_msid", "track", "artist"]).to_parquet(
+        listens / "0.parquet")
+    sessions = tmp_path / "sessions"
+    build_sessions(listens, sessions, min_plays=2, split_ts=500, since=10)
+    build_catalogue(listens, sessions, tmp_path / "catalogue.parquet", since=10)
+    build_names(listens, sessions, tmp_path / "names", since=10)
+    vocab = pd.read_parquet(sessions / "vocab.parquet").set_index("item")["idx"]
+    model = SASRecRecommender(16, 16, device="cpu", num_items=len(vocab), layers=1, heads=2)
+    model.num_items_ = len(vocab)
+    model.model_ = model._build_model().eval()
+    train = [np.array([vocab["x"], vocab["y"]]), np.array([vocab["y"], vocab["x"]])]
+    plain = Recommender(model, train, pd.read_parquet(tmp_path / "catalogue.parquet"), weight=0.3)
+    rec = Recommender(model, train, pd.read_parquet(tmp_path / "catalogue.parquet"), weight=0.3,
+                      resolver=Resolver(tmp_path / "names"))
+
+    history = ["y", "x2", "r", "z", {"track": "song x (feat. Guest)", "artist": "BAND"}, {"track": "New", "artist": "Band"}]
+    out = rec.recommend(history, k=2, system="blend")
+    assert [r["rule"] for r in out["resolution"]] == ["known", "same name", "artist only", "unknown", "same name", "artist only"]
+    assert [r["used"] for r in out["resolution"]] == [True, True, False, False, True, False]
+    assert out["resolution"][1]["song"]["recording_id"] == "x" and out["resolution"][2]["heard_as"]["track"] == "Rare"
+    assert out["used"] == 3 and out["dropped"] == ["r", "z", "New - Band"]
+    used = [vocab["y"], vocab["x"], vocab["x"]]
+    assert [r["recording_id"] for r in out["results"]] == [rec.catalogue["item"][i] for i in rec.ranked(used, 2)]
+    # known ids rank exactly as without the name index
+    assert rec.recommend(["y", "x"], k=2)["results"] == plain.recommend(["y", "x"], k=2)["results"]
+
+    found = {s["recording_id"]: s["recommendable"] for s in rec.search("band", 10)}
+    assert found == {"x": True, "y": True, "x2": False, "r": False}
+    assert rec.search("100%") == [] and rec.search("_") == []  # wildcards are matched literally
+
+    client = TestClient(create_app(rec))
+    assert client.get("/health").json()["searchable_songs"] == 5
+    assert {s["recording_id"] for s in client.get("/songs", params={"q": "lonely"}).json()} == {"z"}
+    body = client.post("/recommend", json={"history": history, "k": 2}).json()
+    assert [r["rule"] for r in body["resolution"]] == [r["rule"] for r in out["resolution"]]
+    assert body["results"][0]["recording_id"] == out["results"][0]["recording_id"]
+    assert client.post("/recommend", json={"history": [{"artist": "Band"}]}).status_code == 422
+
+    # the demo sends three requests at once: the name index must answer from several threads
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda i: rec.recommend(history, k=2)["resolution"] if i % 2 else rec.search("band", 10),
+                            range(200)))
+    assert all(g == out["resolution"] for g in got[1::2]) and all(len(g) == 4 for g in got[0::2])

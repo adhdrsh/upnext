@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Artist stand-ins for unknown songs lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held); same-name matches are harmless and are used; the service keeps dropping artist-only songs. Next: service changes (step 4) |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000) not started |
 
 ## First results on real data
 
@@ -355,23 +355,33 @@ A small local service puts the study's frozen systems behind an HTTP API and a o
 | Endpoint | What it does |
 |---|---|
 | `GET /` | the demo page |
-| `GET /songs?q=` | find songs by track or artist, most played first |
-| `POST /recommend` | `{"history": [recording ids], "k": 20, "system": "blend"}`: the top k, named, with the Markov and transformer probabilities and whether each song ever followed the last one in training |
+| `GET /songs?q=` | find songs by track or artist among all 2,126,029 heard in training, most played first, each marked whether it can be recommended |
+| `POST /recommend` | `{"history": [...], "k": 20, "system": "blend"}`, where each item is a recording id or `{"track": ..., "artist": ...}`: the top k, named, with the Markov and transformer probabilities and whether each song ever followed the last one in training, plus what was done with each history item |
 | `GET /replay?sitting=` | step through a test sitting and show where each system ranked the song that came next |
 | `GET /health`, `/docs` | what is loaded; interactive API docs |
 
-Unknown recording ids are skipped and listed back. Only the last 50 songs are used, the longest sitting the models saw. An empty history gets the most played songs, and the response says so.
+**Any song as input** (all-songs plan, steps 1 to 4). Each history item is resolved, and the response says how:
+- **known:** one of the 100,000 recordings. It is used.
+- **same name:** another recording id, or text, whose name matches a known song. That song is used.
+- **artist only:** the artist has known songs, but this song is not one of them. It is skipped. Standing in one of the artist's songs was measured and made every system worse (test, blend −0.012 hit@20, `reports/standin_test.json`).
+- **unknown:** skipped.
 
-**Does it rank as the evaluation did?** Yes, exactly. For 1,000 test prefixes, all three systems returned the same top 20 in the same order as the evaluation code, and so did the full path from recording ids to named results (`scripts/check_serve.py`, `reports/serve_check.json`). The check allowed swaps of near-tied songs, because the evaluation scored whole sittings in one pass and the service sees one prefix at a time, but none occurred. Unit tests cover every endpoint on synthetic data.
+Only the last 50 used songs count, the longest sitting the models saw. An empty or fully skipped history gets the most played songs, and the response says so.
+
+**Does it rank as the evaluation did?** Yes, exactly. For 1,000 test prefixes, all three systems returned the same top 20 in the same order as the evaluation code. So did the full path from recording ids to named results, with the name index loaded and every id resolved as known (`scripts/check_serve.py`, `reports/serve_check.json`). The check allowed swaps of near-tied songs, because the evaluation scored whole sittings in one pass and the service sees one prefix at a time, but none occurred. Unit tests cover every endpoint on synthetic data.
 
 **Speed and size,** measured from outside on the laptop CPU with two threads (`scripts/measure_api.py`, `reports/api_timing.json`):
 
 | Measure | Result |
 |---|---|
-| Ready after launch | 12.5 s (11.6 s loading the model and fitting Markov) |
-| Memory | 1.24 GB after start-up, 1.39 GB after the requests |
-| `/recommend`, each system, 1,000 prefixes | median about 5 ms, 95th percentile about 8 ms |
-| `/replay`, sittings of 5 to 15 songs | median 49 ms, 95th percentile 91 ms |
+| Ready after launch | 14.1 s (12.9 s loading the model, the name index and fitting Markov) |
+| Memory | 1.16 GB after start-up, 1.55 GB after the requests |
+| `/recommend`, each system, 1,000 prefixes as recording ids | median about 12 ms, 95th percentile about 20 ms |
+| `/recommend`, the same prefixes as track and artist text | median 27 ms, 95th percentile 35 ms; all 1,000 fully resolved |
+| `/songs`, 200 searches over 2.1 million songs | median 175 ms, 95th percentile 197 ms |
+| `/replay`, sittings of 5 to 15 songs | median 48 ms, 95th percentile 90 ms |
+
+Resolving the history through the name index adds about 7 ms per request; it was about 5 ms in total before.
 
 The three systems cost the same because every request runs the transformer once, even for Markov, to show its probability next to each song.
 
@@ -381,18 +391,22 @@ The three systems cost the same because every request runs the transformer once,
 
 ![Replay a test sitting](docs/img/demo_replay.jpg)
 
-In the first screenshot the sitting is "No Surprises" by Radiohead, then "One More Time" by ALPHA DRIVE ONE. Markov fills its list with ALPHA DRIVE ONE songs that followed that song in training, while the transformer offers Radiohead songs that never did. It is one example, not evidence, but it is the seen and unseen pair finding in a form anyone can see.
+![A sitting with songs outside the 100,000](docs/img/demo_any_song.jpg)
+
+In the first screenshot the sitting is "No Surprises" by Radiohead, then "One More Time" by ALPHA DRIVE ONE. Markov fills its list with ALPHA DRIVE ONE songs that followed that song in training, while the transformer offers Radiohead songs that never did. It is one example, not evidence, but it is the seen and unseen pair finding in a form anyone can see. In the third, "Wild Flower" by The Cult and "Top Shelf" by Warmduscher are heard in training but are not among the 100,000. Both artists have known songs, so both are marked "skipped: only the artist is known", and the lists follow "Creep" alone.
 
 **Limits.**
 - Local only: it listens on 127.0.0.1, with no accounts and no hosting.
 - It needs the ignored data and model files, so it does not run from a fresh clone.
 - Song names are a guess at the usual spelling; 3,148 recordings share their name with another, so search shows play counts and part of the recording id.
 - Replays count as correct, as in the study, so a song often comes back as its own top pick.
-- Only songs among the 100,000 most played in the 15-day window can be asked about.
+- Any song heard in training can be searched and given, but only the 100,000 most played can be recommended, and songs outside them are skipped as input. Part 2 of `docs/all_songs_plan.md` extends recommendations.
+- Search matches the track or the artist, not both at once ("creep radiohead" finds nothing). Plays submitted without a recording id cannot be searched, though their text can be given as input.
 
 ```bash
 .venv/bin/pip install -e ".[models,serve]"
 .venv/bin/python -m upnext.catalogue data/processed/listens data/processed/sessions --since 2026-11-22
+.venv/bin/python -m upnext.names data/processed/listens data/processed/sessions --since 2026-11-22
 .venv/bin/python -m upnext.api --port 8000    # then open http://localhost:8000
 .venv/bin/python scripts/check_serve.py
 .venv/bin/python scripts/measure_api.py

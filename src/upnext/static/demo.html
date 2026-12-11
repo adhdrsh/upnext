@@ -53,6 +53,8 @@
   .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
   .tag.seen { background: #f6e9e2; color: var(--markov); } .tag.new { background: #e4ecf5; color: var(--transformer); }
   .tag.replay { background: #eee; color: var(--soft); }
+  .tag.out { background: #eee; color: var(--soft); } .tag.matched { background: #e8f1e6; color: #3d6b35; }
+  .chip.skipped { color: var(--faint); border-style: dashed; }
   .msg { font-size: 13px; color: var(--soft); margin: 4px 0 12px; }
   .empty { color: var(--faint); padding: 24px 0; }
   table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -112,7 +114,8 @@
     <div id="replayout"></div>
   </section>
 
-  <footer>Data: ListenBrainz listening logs (CC0), 22 November to 6 December 2026, the 100,000 most played recordings.
+  <footer>Data: ListenBrainz listening logs (CC0), 22 November to 6 December 2026. Search covers every recording heard
+    from 22 November to 3 December; the systems recommend the 100,000 most played.
     Song names are the spelling most often submitted, not a catalogue. API docs at <a href="/docs">/docs</a>.</footer>
 </main>
 
@@ -152,24 +155,34 @@ async function search() {
   if (!q) { $("found").hidden = true; return; }
   const songs = await api(`/songs?q=${encodeURIComponent(q)}&limit=12`);
   $("found").replaceChildren(...(songs.length ? songs.map((s) => el("button", {onclick: () => add(s)}, name(s),
+      s.recommendable ? null : el("span", {class: "tag out"}, "not recommendable"),
       el("div", {class: "meta"}, `${s.plays.toLocaleString()} plays · ${s.recording_id.slice(0, 8)}`)))
-    : [el("div", {class: "empty", style: "padding:10px 12px"}, "Not among the 100,000 most played recordings.")]));
+    : [el("div", {class: "empty", style: "padding:10px 12px"}, "Not heard in the training period.")]));
   $("found").hidden = false;
 }
 function add(s) { sitting.push(s); $("q").value = ""; $("found").hidden = true; $("q").focus(); refresh(); }
-function chips() {
+const RULE_TAG = {"same name": ["matched", "matched by name"], "artist only": ["out", "skipped: only the artist is known"],
+                  "unknown": ["out", "skipped: unknown"]};
+function chips(resolution) {
   if (!sitting.length) return [el("span", {class: "empty", style: "padding:0"}, "No songs yet. The lists start from the most played songs.")];
-  return sitting.flatMap((s, i) => [i ? el("span", {class: "arrow"}, "→") : null,
-    el("span", {class: "chip"}, s.track, el("span", {class: "a"}, " · " + (s.artist || "")),
-      el("button", {title: "Remove", "aria-label": `Remove ${s.track}`, onclick: () => { sitting.splice(i, 1); refresh(); }}, "×"))]);
+  return sitting.flatMap((s, i) => {
+    const r = resolution && resolution[i], tag = r && RULE_TAG[r.rule];
+    return [i ? el("span", {class: "arrow"}, "→") : null,
+      el("span", {class: r && !r.used ? "chip skipped" : "chip", title: r && r.note ? r.note : ""},
+        s.track, el("span", {class: "a"}, " · " + (s.artist || "")),
+        tag ? el("span", {class: `tag ${tag[0]}`}, tag[1]) : null,
+        el("button", {title: "Remove", "aria-label": `Remove ${s.track}`, onclick: () => { sitting.splice(i, 1); refresh(); }}, "×"))];
+  });
 }
 async function refresh() {
   $("chips").replaceChildren(...chips().filter(Boolean));
   const history = sitting.map((s) => s.recording_id);
-  const inSitting = new Set(history);
   const outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys})));
-  $("buildmsg").textContent = outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
-    : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "";
+  $("chips").replaceChildren(...chips(outs[0].resolution).filter(Boolean));
+  const inSitting = new Set(outs[0].resolution.filter((r) => r.used).map((r) => r.song.recording_id));
+  const skipped = outs[0].dropped.length ? ` ${outs[0].dropped.length} of your songs ${outs[0].dropped.length === 1 ? "is" : "are"} outside the 100,000 the systems know and ${outs[0].dropped.length === 1 ? "is" : "are"} skipped (hover for why).` : "";
+  $("buildmsg").textContent = (outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
+    : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "") + skipped;
   $("cols").replaceChildren(...outs.map((o, j) => el("div", {class: `col ${SYSTEMS[j][0]}`},
     el("h3", {}, SYSTEMS[j][1], el("small", {}, "top 10")),
     el("ol", {class: "recs"}, o.results.map((r) => el("li", {},

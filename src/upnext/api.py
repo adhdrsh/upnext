@@ -3,8 +3,10 @@
     GET  /                           the demo page
     GET  /replay?sitting=...         step through a test sitting with all three systems
     GET  /health                     what is loaded: model and report files, blend weight, catalogue size
-    GET  /songs?q=...&limit=20       find songs by track or artist, most played first
-    POST /recommend                  {"history": [recording ids], "k": 20, "system": "blend"}
+    GET  /songs?q=...&limit=20       find songs by track or artist, most played first (all songs heard in
+                                     training, each marked whether it can be recommended)
+    POST /recommend                  {"history": [items], "k": 20, "system": "blend"}; an item is a recording
+                                     id, or {"recording_id": ...} and/or {"track": ..., "artist": ...}
 
 Interactive docs at /docs. Run on the real data (needs the `serve` and `models` extras):
 
@@ -15,17 +17,31 @@ from __future__ import annotations
 import argparse
 import time
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .serve import MAX_HISTORY, Recommender
 
 
+class HistoryItem(BaseModel):
+    recording_id: Optional[str] = Field(None, max_length=100)
+    track: Optional[str] = Field(None, max_length=500)
+    artist: Optional[str] = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def something_given(self):
+        if not (self.recording_id or self.track):
+            raise ValueError("give a recording_id, or a track (with its artist)")
+        return self
+
+
 class RecommendRequest(BaseModel):
-    history: List[str] = Field(..., max_length=1000, description="recording ids (MusicBrainz), oldest first")
+    history: List[Union[str, HistoryItem]] = Field(
+        ..., max_length=1000, description="oldest first: recording ids (MusicBrainz), or items with a recording_id "
+                                          "and/or track and artist")
     k: int = Field(20, ge=1, le=100)
     system: Literal["blend", "markov", "transformer"] = "blend"
 
@@ -35,6 +51,7 @@ class Song(BaseModel):
     track: Optional[str]
     artist: Optional[str]
     plays: int = Field(description="plays in the training period")
+    recommendable: bool = Field(True, description="one of the known songs the systems can recommend")
 
 
 class Result(Song):
@@ -44,15 +61,36 @@ class Result(Song):
     seen_pair: Optional[bool] = Field(description="did this song ever follow the last one in training?")
 
 
+class Given(BaseModel):
+    recording_id: Optional[str]
+    track: Optional[str]
+    artist: Optional[str]
+
+
+class Heard(BaseModel):
+    track: Optional[str]
+    artist: Optional[str]
+
+
+class Resolution(BaseModel):
+    given: Given
+    rule: Literal["known", "same name", "artist only", "unknown"]
+    used: bool
+    note: Optional[str]
+    song: Optional[Song] = Field(description="the known song used for this item")
+    heard_as: Optional[Heard] = Field(description="for a recording id outside the known songs: its usual name")
+
+
 class RecommendResponse(BaseModel):
     system: str
     k: int
     used: int = Field(description="songs of the history that were used")
-    dropped: List[str] = Field(description="recording ids not in the catalogue, skipped")
+    dropped: List[str] = Field(description="items skipped (recording id, or track - artist); see resolution")
     ignored_as_too_old: int = Field(description=f"known songs before the last {MAX_HISTORY}, not used")
     fallback: Optional[str]
     last_song: Optional[Song]
     results: List[Result]
+    resolution: List[Resolution] = Field(description="what was done with each history item, in order")
 
 
 def create_app(rec: Recommender) -> FastAPI:
@@ -75,7 +113,8 @@ def create_app(rec: Recommender) -> FastAPI:
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "systems": ["blend", "markov", "transformer"], "blend_weight": rec.weight,
-                "songs": len(rec.catalogue), "max_history": MAX_HISTORY, "files": getattr(rec, "files", {}),
+                "songs": len(rec.catalogue), "searchable_songs": rec.resolver.size() if rec.resolver else len(rec.catalogue),
+                "max_history": MAX_HISTORY, "files": getattr(rec, "files", {}),
                 "start_seconds": getattr(rec, "start_seconds", None)}
 
     @app.get("/songs", response_model=List[Song])
@@ -85,7 +124,8 @@ def create_app(rec: Recommender) -> FastAPI:
     @app.post("/recommend", response_model=RecommendResponse)
     def recommend(req: RecommendRequest):
         try:
-            return rec.recommend(req.history, req.k, req.system)
+            history = [h if isinstance(h, str) else h.model_dump() for h in req.history]
+            return rec.recommend(history, req.k, req.system)
         except ValueError as e:  # the request model checks the same things; kept for safety
             raise HTTPException(status_code=422, detail=str(e))
 
@@ -101,13 +141,16 @@ def main() -> None:
     ap.add_argument("--model", type=Path, default=Path("data/processed/models/sasrec_128.pt"))
     ap.add_argument("--blend-report", type=Path, default=Path("reports/blend_sasrec.json"))
     ap.add_argument("--catalogue", type=Path, default=Path("data/processed/catalogue.parquet"))
+    ap.add_argument("--names", type=Path, default=Path("data/processed/names"),
+                    help="name index from names.py (all songs heard in training); 'none' to accept known ids only")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--threads", type=int, default=2)
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     started = time.time()
-    rec = Recommender.from_files(args.sessions, args.model, args.blend_report, args.catalogue)
+    names = None if str(args.names).lower() == "none" else args.names
+    rec = Recommender.from_files(args.sessions, args.model, args.blend_report, args.catalogue, names_dir=names)
     rec.start_seconds = round(time.time() - started, 1)
     print(f"loaded in {rec.start_seconds} s", flush=True)
     uvicorn.run(create_app(rec), host=args.host, port=args.port)

@@ -2,34 +2,48 @@
   "machine": "the project laptop, CPU, 2 torch threads",
   "prefixes": 1000,
   "k": 20,
-  "startup_seconds": 12.5,
-  "loading_seconds_reported_by_server": 11.6,
-  "memory_mb_after_startup": 1243,
-  "memory_mb_after_requests": 1387,
+  "startup_seconds": 14.1,
+  "loading_seconds_reported_by_server": 12.9,
+  "memory_mb_after_startup": 1156,
+  "memory_mb_after_requests": 1551,
+  "searchable_songs": 2126029,
   "latency": {
     "markov": {
       "n": 1000,
-      "median_ms": 5.1,
-      "p95_ms": 8.2,
-      "max_ms": 15.0
+      "median_ms": 12.6,
+      "p95_ms": 21.0,
+      "max_ms": 60.4
     },
     "transformer": {
       "n": 1000,
-      "median_ms": 5.2,
-      "p95_ms": 8.2,
-      "max_ms": 40.3
+      "median_ms": 12.4,
+      "p95_ms": 19.8,
+      "max_ms": 34.4
     },
     "blend": {
       "n": 1000,
-      "median_ms": 5.1,
-      "p95_ms": 8.1,
-      "max_ms": 16.3
+      "median_ms": 12.4,
+      "p95_ms": 19.7,
+      "max_ms": 37.6
+    },
+    "blend_with_text_items": {
+      "n": 1000,
+      "median_ms": 27.2,
+      "p95_ms": 35.0,
+      "max_ms": 47.9,
+      "histories_fully_resolved": 1000
+    },
+    "songs_search": {
+      "n": 200,
+      "median_ms": 174.7,
+      "p95_ms": 196.9,
+      "max_ms": 298.6
     },
     "replay": {
       "n": 50,
-      "median_ms": 49.3,
-      "p95_ms": 90.7,
-      "max_ms": 104.8,
+      "median_ms": 48.2,
+      "p95_ms": 89.5,
+      "max_ms": 103.1,
       "steps": 381
     }
   },
