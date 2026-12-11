@@ -1,6 +1,6 @@
 # Plan: an API and a demo for the finished models
 
-Status: **steps 1 to 5 done** (11 December 2026); step 6 not started.
+Status: **done** (11 December 2026). All six steps are complete; the results are in the README section "API and demo".
 
 ## Why
 
@@ -51,6 +51,7 @@ Each step ends in a commit. A step is done when its check passes.
 5. **Measure.** On the laptop CPU, two threads, as for the other runs: load time, memory after load, and latency (median and 95th percentile) of `/recommend` over the 1,000 prefixes from step 2, per system. Report in the README.
    - *Done.* `scripts/measure_api.py` starts the service as its own process and times it from outside, one request at a time over HTTP (`reports/api_timing.json`). Ready 12.5 seconds after launch, 11.6 of them loading. Memory 1.24 GB after start-up and 1.39 GB after all requests. `/recommend` takes a median of about 5 ms and a 95th percentile of about 8 ms for every system, with a slowest single request of 40 ms. The three systems cost the same because every request runs the transformer once, even for Markov, to show its probability next to each song. `/replay` takes a median of 49 ms (95th percentile 91 ms) for sittings of 5 to 15 songs. Measured on one laptop with nothing else running; numbers from another machine will differ.
 6. **Write up.** README section and status row. The abstract and study guide are updated at the next checkpoint, not in this step.
+   - *Done.* README section "API and demo", with both screenshots, and the status row. For the next checkpoint: the abstract still lists "an API and demo" as not yet done (`scripts/make_abstract.py`, Limitations), and the study guide still calls them not started (`02_evaluation.md`, `09_research_context.md`, `11_viva_questions.md`). The guide has no chapter on the service yet.
 
 ## Decisions to make before step 3
 

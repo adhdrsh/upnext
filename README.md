@@ -19,7 +19,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
-| API and demo | in progress (`docs/api_demo_plan.md`): song names, serving recommender, HTTP API and demo page done; ranks exactly as the evaluation code on 1,000 test prefixes; about 5 ms a request, 1.4 GB, ready in 12.5 s; write-up next |
+| API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
 
 ## First results on real data
 
@@ -343,6 +343,58 @@ Reports: `reports/slices_fresh_gru.json`, `reports/slices_fresh_sasrec.json`, `_
 ```bash
 .venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128.pt --fresh --blend-report reports/blend_sasrec.json --cache data/processed/questions_fresh_sasrec.parquet --out reports/slices_fresh_sasrec.json
 .venv/bin/python scripts/check_fresh_slices.py
+```
+
+## API and demo
+
+A small local service puts the study's frozen systems behind an HTTP API and a one-page demo. It is a showcase, not a product: nothing was retrained or retuned, and no reported number depends on it. Plan and step-by-step record: `docs/api_demo_plan.md`.
+
+**What it serves.** Three systems, each ranked exactly as the evaluation ranked it: Markov (`MarkovNext`, the baseline in every table), the width-128 transformer (seed 0), and their blend with the tuned weight of 0.3 on Markov, read from `reports/blend_sasrec.json`. Markov is refit on the training sittings at start-up. The GRU is left out; its blend still has the best MRR measured, so this is a choice for the demo, not a ranking of systems. Song names come from `src/upnext/catalogue.py`, which names each of the 100,000 recordings by the spelling most often submitted with it in the training period, and checks its play counts against `vocab.parquet`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /` | the demo page |
+| `GET /songs?q=` | find songs by track or artist, most played first |
+| `POST /recommend` | `{"history": [recording ids], "k": 20, "system": "blend"}`: the top k, named, with the Markov and transformer probabilities and whether each song ever followed the last one in training |
+| `GET /replay?sitting=` | step through a test sitting and show where each system ranked the song that came next |
+| `GET /health`, `/docs` | what is loaded; interactive API docs |
+
+Unknown recording ids are skipped and listed back. Only the last 50 songs are used, the longest sitting the models saw. An empty history gets the most played songs, and the response says so.
+
+**Does it rank as the evaluation did?** Yes, exactly. For 1,000 test prefixes, all three systems returned the same top 20 in the same order as the evaluation code, and so did the full path from recording ids to named results (`scripts/check_serve.py`, `reports/serve_check.json`). The check allowed swaps of near-tied songs, because the evaluation scored whole sittings in one pass and the service sees one prefix at a time, but none occurred. Unit tests cover every endpoint on synthetic data.
+
+**Speed and size,** measured from outside on the laptop CPU with two threads (`scripts/measure_api.py`, `reports/api_timing.json`):
+
+| Measure | Result |
+|---|---|
+| Ready after launch | 12.5 s (11.6 s loading the model and fitting Markov) |
+| Memory | 1.24 GB after start-up, 1.39 GB after the requests |
+| `/recommend`, each system, 1,000 prefixes | median about 5 ms, 95th percentile about 8 ms |
+| `/replay`, sittings of 5 to 15 songs | median 49 ms, 95th percentile 91 ms |
+
+The three systems cost the same because every request runs the transformer once, even for Markov, to show its probability next to each song.
+
+**The demo.** *Build a sitting* lists the three systems side by side and tags each song as a seen pair (Markov's ground), a new pair (only the transformer can offer it) or a replay. *Replay a test sitting* shows, step by step, where each system ranked the real next song. The measured hit rates on the untouched sittings are shown above any list, because one list says nothing about them.
+
+![Build a sitting](docs/img/demo_build.jpg)
+
+![Replay a test sitting](docs/img/demo_replay.jpg)
+
+In the first screenshot the sitting is "No Surprises" by Radiohead, then "One More Time" by ALPHA DRIVE ONE. Markov fills its list with ALPHA DRIVE ONE songs that followed that song in training, while the transformer offers Radiohead songs that never did. It is one example, not evidence, but it is the seen and unseen pair finding in a form anyone can see.
+
+**Limits.**
+- Local only: it listens on 127.0.0.1, with no accounts and no hosting.
+- It needs the ignored data and model files, so it does not run from a fresh clone.
+- Song names are a guess at the usual spelling; 3,148 recordings share their name with another, so search shows play counts and part of the recording id.
+- Replays count as correct, as in the study, so a song often comes back as its own top pick.
+- Only songs among the 100,000 most played in the 15-day window can be asked about.
+
+```bash
+.venv/bin/pip install -e ".[models,serve]"
+.venv/bin/python -m upnext.catalogue data/processed/listens data/processed/sessions --since 2026-11-22
+.venv/bin/python -m upnext.api --port 8000    # then open http://localhost:8000
+.venv/bin/python scripts/check_serve.py
+.venv/bin/python scripts/measure_api.py
 ```
 
 ## Setup
