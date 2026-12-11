@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **planned, not started** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
+Status: **step 1 done** (11 December 2026); the rest not started. Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 447,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -34,6 +34,12 @@ Goal: a history can contain any song, given as a recording id or as track and ar
    - a normalised text key for each (track, artist) spelling: lower case, accents and punctuation removed, "feat." credits cut. Each key points to a known song when one exists, chosen by most plays;
    - each artist (normalised) with its known songs, most played first.
    Check: on known songs, the text key finds the right song for at least 95% of training plays that carry an id; report the rate and the collisions.
+   - *Done.* `src/upnext/names.py` writes `data/processed/names/` (180 MB; counts in `names_stats.json`). It took 43 seconds, with a peak memory of 6.3 GB of the laptop's 8, so close other programs before rebuilding it.
+   - **Coverage.** All 2,126,029 recordings are indexed. They have 3,697,613 distinct text keys, and 112,593 of those point to a known song. 19,953 artists have at least one known song. For the 100,000 known songs, the usual spelling equals `catalogue.py`'s in every case.
+   - **Check passed.** On the 8,710,150 training plays of known songs, the text key alone finds the right song 98.4% of the time. The other 1.6% land on another known song with the same key: 2,438 keys are shared by two or more known songs. Most of these are the same song under two recording ids. The largest is "SWIM" by BTS, where one id has 311,857 plays and the other 18,204.
+   - **Text rarely rescues a song.** Only 8.2% of the 4,863,128 plays without a recording id match a known song by key, and only 9,470 unknown recording ids do. Unknown songs are mostly songs that are simply not among the 100,000, not other spellings of known ones.
+   - **So the artist stand-in matters most.** 715,143 unknown recordings have no key match but are by an artist with a known song. Step 3 measures whether standing them in helps.
+   - **One near-miss class seen:** versions and credits in brackets, such as "Normal (Explicit Ver.)" or "Stay Alive (Prod. SUGA of BTS)", keep their own keys by design, because versions can be different songs. A looser key that drops all bracketed text could be one more rule in step 3; it would also merge more different songs, so it needs measuring like the stand-ins.
 2. **Resolution rules,** in order: a known recording id; an unknown id or text whose key matches a known song; otherwise, a song by a known artist, which is resolved to an *artist stand-in*; otherwise unknown. The response says how each song was resolved, so nothing is hidden.
 3. **Is a stand-in better than dropping the song? Measured, not assumed.** Today `sessions.py` removes unknown songs before a sitting is used, so the study never asked this. Rebuild the sittings keeping unknown songs in place as context, with the same answers to predict: only known songs are scored, as now. Then compare, for Markov, the transformer and the blend:
    - **drop:** remove unknown songs from the history (what the service does today);

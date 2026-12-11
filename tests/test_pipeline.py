@@ -428,3 +428,54 @@ def test_api_endpoints(tmp_path):
             assert got["rank"] == (top.index(s[t]) + 1 if s[t] in top else None)
     assert sum(st["systems"]["blend"]["rank"] is not None for st in d["steps"]) == d["hits"]["blend"]
     assert client.get("/replay", params={"sitting": len(test)}).status_code == 422
+
+
+def test_normalise_makes_spellings_of_one_song_meet():
+    from upnext.names import key, normalise
+
+    assert normalise("Café del Mar") == "cafe del mar"
+    assert normalise("Señorita (feat. Someone)") == "senorita"
+    assert normalise("Body to Body [ft. X]") == "body to body"
+    assert normalise("Hello - Remastered 2011") == "hello remastered 2011"  # versions stay apart
+    assert normalise("A$AP Rocky feat. Drake", artist=True) == "a ap rocky"
+    assert normalise("해금") == "해금" and normalise("Группа крови") == "группа крови"
+    assert key("SWIM", "BTS") == key("swim ", "bts") != key("SWIM", "Other")
+    assert normalise(None) == ""
+
+
+def test_names_index_every_song_and_find_known_ones_by_text(tmp_path):
+    from upnext.catalogue import build as build_catalogue
+    from upnext.names import build, key
+
+    rows = [  # (user, ts, recording id or None, msid, track, artist)
+        ("a", 10, "x", "m1", "Song X", "Band"), ("b", 20, "x", "m1", "Song X", "Band"),
+        ("c", 30, "x", "m2", "song x (feat. Guest)", "band"),  # same key as "Song X" / "Band"
+        ("a", 40, "y", "m3", "Song Y", "Band"), ("b", 50, "y", "m3", "Song Y", "Band"),
+        ("c", 60, "r", "m4", "Rare", "Band"),  # heard once: not a known song
+        ("d", 70, None, "m5", "SONG Y", "Band"),  # no recording id, but its key finds y
+        ("d", 80, None, "m6", "Nothing", "Nobody"),  # no id, unknown artist
+        ("a", 900, "x", "m1", "Late", "Band"),  # test period: not counted
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "recording_msid", "track", "artist"]).to_parquet(
+        listens / "0.parquet")
+    sessions = tmp_path / "sessions"
+    build_sessions(listens, sessions, min_plays=2, split_ts=500, since=10)
+    build_catalogue(listens, sessions, tmp_path / "catalogue.parquet", since=10)
+    stats = build(listens, sessions, tmp_path / "names", since=10)
+
+    vocab = pd.read_parquet(sessions / "vocab.parquet").set_index("item")["idx"]
+    rec = pd.read_parquet(tmp_path / "names" / "recordings.parquet").set_index("item")
+    keys = pd.read_parquet(tmp_path / "names" / "keys.parquet").set_index("key")
+    artists = pd.read_parquet(tmp_path / "names" / "artists.parquet")
+    assert sorted(rec.index) == ["r", "x", "y"] and rec.loc["x", "plays"] == 3
+    assert rec.loc["x", "idx"] == vocab["x"] and pd.isna(rec.loc["r", "idx"])
+    assert stats["catalogue_disagreements"] == 0
+    assert keys.loc[key("Song X (ft. Guest)", "BAND"), "idx"] == vocab["x"]
+    assert keys.loc[key("Song Y", "Band"), "plays"] == 3  # two with an id, one without
+    assert pd.isna(keys.loc[key("Rare", "Band"), "idx"])
+    assert pd.isna(keys.loc[key("Nothing", "Nobody"), "idx"])
+    assert artists[artists["artist_key"] == "band"].sort_values("rank")["idx"].tolist() == [vocab["x"], vocab["y"]]
+    assert stats["key_finds_the_right_song"] == 1.0 and stats["plays_without_id_matched_to_known_song"] == 0.5
+    assert stats["unknown_recordings_left_with_known_artist"] == 1  # "Rare" by Band

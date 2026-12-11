@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | planned (`docs/all_songs_plan.md`), not started |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs built; a song's text finds the right known song 98.4% of the time |
 
 ## First results on real data
 
@@ -470,6 +470,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `src/upnext/blend.py`, `run_blend.py` | Markov + GRU blend; picks the weight and scores it |
 | `src/upnext/slices.py`, `run_slices.py` | per-prediction results and the slice comparison |
 | `src/upnext/catalogue.py` | song names for the vocabulary, for the API and demo |
+| `src/upnext/names.py` | a name index for all 2.1 million songs heard in training: text keys and artists, for looking up any song |
 | `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
 | `src/upnext/api.py` | HTTP API: `/health`, `/songs`, `/recommend`, `/replay`; `python -m upnext.api` |
 | `src/upnext/static/demo.html` | the demo page, served at `/` |
