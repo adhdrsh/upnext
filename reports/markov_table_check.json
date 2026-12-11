@@ -1,0 +1,17 @@
+{
+  "sittings": 812469,
+  "prefixes_compared": {
+    "test": 2000,
+    "train": 2000
+  },
+  "identical_top20": {
+    "test": 2000,
+    "train": 2000
+  },
+  "popularity_top20_identical": true,
+  "table_load_seconds": 0.4,
+  "table_memory_mb_about": 197,
+  "markovnext_fit_seconds": 12.0,
+  "peak_memory_mb_with_both": 1451,
+  "passed": true
+}

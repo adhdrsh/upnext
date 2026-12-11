@@ -99,11 +99,23 @@ def score_sitting(s: np.ndarray, to_known: np.ndarray, model, markov, markov_pro
     return rows
 
 
-def summarise(rows_by_sitting: List[List[Dict]]) -> Dict:
+def score_lookup(s: np.ndarray, systems: Dict, k: int = 20) -> List[Dict]:
+    """Rows as score_sitting gives, for systems that read open ids directly (recommend(prefix, k))."""
+    rows = []
+    for q in range(1, len(s)):
+        row = {"answer": int(s[q]), "used": q}
+        for name, model in systems.items():
+            where = np.flatnonzero(np.asarray(model.recommend(s[:q], k)) == s[q])
+            row[f"{name}_rr"] = 1.0 / (where[0] + 1) if where.size else 0.0
+        rows.append(row)
+    return rows
+
+
+def summarise(rows_by_sitting: List[List[Dict]], systems: Sequence[str] = SYSTEMS) -> Dict:
     from .evaluate import bootstrap_ci
 
     out = {}
-    for sy in SYSTEMS:
+    for sy in systems:
         rr = [np.array([r[f"{sy}_rr"] for r in rows]) for rows in rows_by_sitting]
         out[sy] = {"hit@20": bootstrap_ci(np.array([np.mean(x > 0) for x in rr])),
                    "mrr@20": bootstrap_ci(np.array([np.mean(x) for x in rr]))}
@@ -114,7 +126,7 @@ def summarise(rows_by_sitting: List[List[Dict]]) -> Dict:
         m = (answers >= lo) & (answers < hi if hi is not None else True)
         bands[name] = {"questions": int(m.sum()), "share": float(m.mean()),
                        **{f"{sy}_hit": float(np.mean([flat[i][f"{sy}_rr"] > 0 for i in np.flatnonzero(m)]))
-                          if m.any() else None for sy in SYSTEMS}}
+                          if m.any() else None for sy in systems}}
     out["by_answer"] = bands
     out["questions"] = len(flat)
     out["questions_with_no_usable_history"] = int(sum(r["used"] == 0 for r in flat))

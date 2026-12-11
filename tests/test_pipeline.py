@@ -682,3 +682,23 @@ def test_open_task_scores_any_answer_and_reads_only_usable_songs():
     assert summary["questions"] == 4 and summary["questions_with_no_usable_history"] == 1
     assert summary["by_answer"]["top_100k"]["questions"] == 2 and summary["by_answer"]["100k_to_425k"]["questions"] == 2
     assert ceilings([s]) == {"100k": 0.5, "425k": 1.0, "all": 1.0}
+
+
+def test_saved_markov_table_ranks_exactly_as_markovnext(tmp_path):
+    from upnext.markov_table import MarkovTable, build
+
+    raw = tmp_path / "raw"
+    make_listens(raw, users=80, albums=25, days=30)
+    extract(raw, tmp_path / "listens")
+    build_sessions(tmp_path / "listens", tmp_path / "sessions", min_plays=1, test_days=6)
+    train = load_sessions(tmp_path / "sessions" / "train.parquet")
+    test = load_sessions(tmp_path / "sessions" / "test.parquet")
+    stats = build(tmp_path / "sessions", tmp_path / "markov")
+    assert stats["transitions"] == sum(len(s) - 1 for s in train)
+    for keep in (3, 200):  # a small keep cuts through ties, so their order is tested too
+        ref, table = MarkovNext(keep=keep).fit(train), MarkovTable(tmp_path / "markov", keep=keep)
+        assert table.top_[:50].tolist() == ref.pop_.top_[:50].tolist()
+        for s in test[:200] + train[:200]:
+            for t in range(1, len(s)):
+                assert table.recommend(s[:t], 20).tolist() == ref.recommend(s[:t], 20).tolist()
+    assert table.recommend(np.array([10**6]), 5).tolist() == ref.pop_.top_[:5].tolist()  # unseen song

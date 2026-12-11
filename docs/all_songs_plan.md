@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 and 6 done** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 7 done** (11 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -147,6 +147,21 @@ This is a new task with a larger answer space, so its numbers are reported separ
 
      On questions whose answer is among the 100,000, they score 0.391, 0.406 and 0.421. That is higher than the study's 0.337 to 0.361, probably because these questions skip the answers no 100,000-song system could reach; this was not tested. Every answer beyond the 100,000 is a miss, so the starting point uses about a third of the 0.563 ceiling and a fifth of what the hybrid could reach. The order of the three systems is the same as in the study.
 7. **Markov over all songs, saved.** Count song pairs over the open training sittings once, in DuckDB, and save them as a sorted table of (song, next song, count). That is 7.9 million pairs, about 100 MB. Ranking must equal `MarkovNext` fitted on the same sittings; check this on a sample. Score it, with popularity over all songs, on the open task: how much of the ceiling does a lookup table reach, and how many of its hits fall outside the 100,000 and outside the 425,000?
+   - *Done.* `src/upnext/markov_table.py` counts pairs in DuckDB and writes `data/processed/markov_open/`. That took 2 seconds; the table is 34 MB. The open training sittings have 9,276,200 transitions, which make 6,517,854 distinct pairs (the plan's 7.9 million counted raw plays within 30 minutes, before sittings were cut). 1,822,603 songs have at least one follower. `MarkovTable` loads the table into flat arrays in 0.4 seconds and answers like `MarkovNext`.
+   - *Ties.* `MarkovNext` breaks ties by the order a pair first appeared, because `Counter.most_common` keeps insertion order. The table stores each pair's first appearance and ranks by count, then that, so the order is the same, not just the set.
+   - *Check passed* (`scripts/check_markov_table.py`, `reports/markov_table_check.json`). `MarkovNext` was fitted on the same 812,469 open training sittings; that takes 12 seconds and about 1.3 GB. On 2,000 random prefixes from test sittings and 2,000 from training sittings, the two gave the same top 20 in the same order every time. Their most-played lists are identical too. A unit test does the same on synthetic data, including a `keep` of 3 that cuts through ties.
+   - **Result on the open task** (`scripts/score_open_markov.py`, `reports/open_markov.json`; the same 20,000 sittings and 213,759 questions as step 6):
+
+     | System | Hit@20 (95% interval) | MRR@20 |
+     |---|---|---|
+     | Markov over all songs | 0.287 (0.281 to 0.292) | 0.211 |
+     | Popularity over all songs | 0.014 | 0.004 |
+     | Best of today's systems (blend, step 6) | 0.199 (0.195 to 0.204) | 0.128 |
+
+     - **A lookup table over every song beats every system at 100,000 songs by a wide margin:** +0.087 hit@20 over today's blend and +0.100 over today's Markov. The intervals are far apart; the difference is not paired, because step 6 kept only summaries.
+     - It hits 38.4% of answers among the 100,000, 30.1% of answers from 100,001 to 425,461, and 20.0% of answers beyond. Of its 71,163 hits, 30.9% are songs outside the 100,000, and 10.8% are outside the transformer's 425,461. Those are the hits Markov alone brings to the hybrid.
+     - On answers among the 100,000 it scores 0.384, slightly below today's Markov (0.391). The likely reason is that its followers now include rarer songs that crowd out known ones; this was not tested.
+     - It reaches about half of its 0.563-at-100,000 ceiling, or about a third of the 0.797 the hybrid could reach at best. The transformer must earn its place on top of this, not on top of step 6's starting point.
 8. **The transformer over 425,461 songs, on Kaggle.** Width 128, seed 0, the same settings as today, trained on the transformer sittings.
    - **Exact softmax, as today.** The output layer grows 4.5 times, to 57 million weights. Each song table is about 230 MB, and with Adam's state training holds under 2 GB, far inside a 16 GB GPU.
    - **Time.** The width-128 run took 248 seconds an epoch. 4.5 times the songs, and about 1.3 times the plays, gives roughly 25 minutes an epoch, so about 7 to 8 hours to its usual stopping point. That fits Kaggle's 12-hour limit, but not by much. The notebook prints the first epoch's time and the projected total. If the projection is over 11 hours, the run continues in a second session. Today's checkpoint saves only the best weights, so resuming needs a small addition first: save the optimiser state and epoch too, add a `--resume` flag, and test that a resumed run matches an uninterrupted one on synthetic data.
