@@ -75,7 +75,7 @@ class GRURecommender:
 
     def __init__(self, emb_dim: int = 64, hidden: int = 128, lr: float = 1e-3, batch_size: int = 128,
                  max_epochs: int = 5, patience: int = 1, val_share: float = 0.02, max_val: int = 5000,
-                 device: str = "auto", seed: int = 0, log_every: int = 500,
+                 device: str = "auto", seed: int = 0, split_seed: int = 0, log_every: int = 500,
                  num_items: int = 0, num_sampled: int = 2000, checkpoint=None,
                  max_positions: int = 4000):
         self.max_positions = max_positions
@@ -91,7 +91,10 @@ class GRURecommender:
         self.num_items = num_items
         self.emb_dim, self.hidden, self.lr, self.batch_size = emb_dim, hidden, lr, batch_size
         self.max_epochs, self.patience, self.val_share, self.max_val = max_epochs, patience, val_share, max_val
-        self.seed, self.log_every = seed, log_every
+        # seed: starting weights, dropout and the order of batches. split_seed: which training
+        # sittings are held out for validation. They are separate so that retraining with another
+        # seed keeps the same validation sittings (and the blend's tuning set) as every other run.
+        self.seed, self.split_seed, self.log_every = seed, split_seed, log_every
         if device == "auto":
             device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
         self.device = torch.device(device)
@@ -176,8 +179,8 @@ class GRURecommender:
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
         self.num_items_ = max(self.num_items, int(max(int(s.max()) for s in sessions)) + 1)
-        rng.permutation(len(sessions))  # holdout_indices draws the same permutation; keep rng in step with it
-        train_idx, val_idx = holdout_indices(len(sessions), self.seed, self.val_share, self.max_val)
+        rng.permutation(len(sessions))  # kept so that seed 0 shuffles exactly as before split_seed existed
+        train_idx, val_idx = holdout_indices(len(sessions), self.split_seed, self.val_share, self.max_val)
         val = [sessions[i] for i in val_idx]
 
         self.model_ = self._build_model().to(self.device)

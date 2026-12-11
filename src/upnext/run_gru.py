@@ -38,6 +38,8 @@ def main(default_model: str = "gru") -> None:
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--max-epochs", type=int, default=5)
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--seed", type=int, default=0,
+                    help="starting weights, dropout and batch order; the validation sittings stay the same for every seed")
     ap.add_argument("--threads", type=int, help="limit CPU threads (2 keeps a fanless laptop from overheating)")
     ap.add_argument("--num-sampled", type=int, default=2000, help="random negatives per step; 0 = score every song")
     ap.add_argument("--out", type=Path, help="default: reports/<model>.json")
@@ -63,7 +65,7 @@ def main(default_model: str = "gru") -> None:
     print(f"train sessions: {len(train):,}   test sessions: {len(test):,}   songs: {vocab:,}", flush=True)
 
     started = time.time()
-    common = dict(lr=args.lr, batch_size=args.batch_size, max_epochs=args.max_epochs, device=args.device,
+    common = dict(lr=args.lr, batch_size=args.batch_size, max_epochs=args.max_epochs, device=args.device, seed=args.seed,
                   num_items=vocab, num_sampled=args.num_sampled, checkpoint=args.save_model)
     if name == "sasrec":
         from .sasrec import SASRecRecommender
@@ -80,7 +82,7 @@ def main(default_model: str = "gru") -> None:
     markov_scores = session_scores(MarkovNext().fit(train), test, args.k, args.max_test_sessions)
     results = {
         "_setup": {"train_sessions_used": len(train), "test_sessions": len(test), "k": args.k,
-                   "model": name, "emb_dim": gru.emb_dim, "hidden": gru.hidden, **gru._extra_config(), "lr": args.lr, "batch_size": args.batch_size, "num_sampled": args.num_sampled,
+                   "model": name, "emb_dim": gru.emb_dim, "hidden": gru.hidden, **gru._extra_config(), "lr": args.lr, "seed": args.seed, "batch_size": args.batch_size, "num_sampled": args.num_sampled,
                    "device": str(gru.device), "threads": args.threads, "train_seconds": round(train_seconds), "epochs": gru.history_},
         name: {m: bootstrap_ci(v) for m, v in gru_scores.items()},
         "markov": {m: bootstrap_ci(v) for m, v in markov_scores.items()},

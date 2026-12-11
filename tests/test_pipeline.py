@@ -250,3 +250,27 @@ def test_sasrec_learns_never_peeks_and_reloads(tmp_path):
     hit = session_scores(model, test, k=5)["hit@5"].mean()
     hit_pop = session_scores(Popularity().fit(train), test, k=5)["hit@5"].mean()
     assert hit > hit_pop + 0.2
+
+
+def test_training_seed_changes_the_run_but_not_the_validation_sittings(monkeypatch):
+    """--seed must give a different model while holding out the same sittings, so runs stay comparable."""
+    pytest.importorskip("torch")
+    import upnext.gru as gru_module
+    from upnext.gru import GRURecommender
+
+    rng = np.random.default_rng(0)
+    sessions = [rng.integers(0, 30, size=rng.integers(2, 8)) for _ in range(300)]
+    held_out = []
+    real = gru_module.holdout_indices
+
+    def recording_holdout(*args, **kwargs):
+        train_idx, val_idx = real(*args, **kwargs)
+        held_out.append(val_idx)
+        return train_idx, val_idx
+
+    monkeypatch.setattr(gru_module, "holdout_indices", recording_holdout)
+
+    runs = [GRURecommender(emb_dim=8, hidden=8, batch_size=32, max_epochs=1, device="cpu", log_every=0, seed=s).fit(sessions)
+            for s in (0, 1)]
+    assert held_out[0].tolist() == held_out[1].tolist()
+    assert not np.allclose(runs[0].history_[0]["train_loss"], runs[1].history_[0]["train_loss"])

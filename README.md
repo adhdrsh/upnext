@@ -15,8 +15,8 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Run on the real dump | done for the baselines (see below) |
 | GRU4Rec-style model | done; tuned GRU still loses to Markov by 0.030 |
 | Markov + GRU blend | done; beats Markov by 0.014 |
-| Markov + transformer blend | done; beats Markov by 0.025 on hit rate; best system so far |
-| SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005), loses on MRR |
+| Markov + transformer blend | done; beats Markov by 0.024 to 0.025 on hit rate in each of three training seeds; best system so far |
+| SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | API and demo | not started |
 
@@ -170,7 +170,7 @@ Reproduce with:
 
 `src/upnext/sasrec.py` is a causal transformer: song vector plus position vector, two attention layers, then one score per song. It reuses the GRU's training loop, loss, validation split and early stopping unchanged, so a difference in scores is a difference between the two networks. `scripts/check_sasrec.py` confirms that a position's scores do not change when later songs change.
 
-Two widths were trained on a Kaggle GPU (`notebooks/train_gpu.ipynb`), each once, with exact softmax, batch size 256 and up to 20 epochs with early stopping on validation hit rate. Same 20,000 test sittings.
+Two widths were trained on a Kaggle GPU (`notebooks/train_gpu.ipynb`), width 256 once and width 128 with three seeds (below), with exact softmax, batch size 256 and up to 20 epochs with early stopping on validation hit rate. Same 20,000 test sittings.
 
 | Model | Hit rate at 20 | 95% interval | MRR at 20 | Minus Markov, hit rate (paired interval) | Minus Markov, MRR (paired interval) |
 |---|---|---|---|---|---|
@@ -184,7 +184,23 @@ Two widths were trained on a Kaggle GPU (`notebooks/train_gpu.ipynb`), each once
 - **It is well ahead of the best GRU:** +0.035 on hit rate (paired interval +0.033 to +0.037), and 0.449 against 0.413 on validation.
 - **Alone it is still below the Markov + GRU blend** (0.351): -0.009 (-0.012 to -0.007).
 
-Reports: `reports/sasrec_128.json`, `reports/sasrec_256.json`. Everything below uses width 128.
+#### Retrained with two more seeds
+
+The width-128 numbers above come from one training run (seed 0), and their intervals cover only which test sittings were drawn. Width 128 was retrained with seeds 1 and 2: `--seed` changes the starting weights, dropout and batch order, and keeps the same validation sittings, so early stopping and the blend's tuning set are the same as in the seed-0 run. Same 20,000 test sittings.
+
+| Seed | Epochs (best) | Validation hit rate | Hit rate at 20 | MRR at 20 | Minus Markov, hit rate (paired interval) | Minus Markov, MRR (paired interval) |
+|---|---|---|---|---|---|---|
+| 0 | 18 (16) | 0.449 | 0.342 | 0.216 | +0.005 (+0.003 to +0.008) | -0.013 (-0.015 to -0.011) |
+| 1 | 20 (20) | 0.452 | 0.345 | 0.217 | +0.008 (+0.006 to +0.010) | -0.011 (-0.013 to -0.010) |
+| 2 | 17 (15) | 0.448 | 0.342 | 0.216 | +0.005 (+0.003 to +0.007) | -0.013 (-0.014 to -0.011) |
+
+- **The result holds.** Every seed beats Markov on hit rate with a paired interval above zero, and every seed loses to it on MRR. Test hit rate spans 0.3416 to 0.3448 across seeds.
+- **Seed-to-seed spread is small next to the gaps it is meant to check.** It is 0.003 on hit rate, against the +0.005 to +0.008 lead over Markov and the 0.006 gap down to width 256 (0.336, one seed). Width 256 is below all three width-128 seeds.
+- **Seed 1 did not stop early.** It ran into the 20-epoch cap with validation still rising (0.4507 to 0.4516 over the last epoch), so its slightly higher score may partly come from training to the end of the budget rather than from the seed.
+
+Three seeds show the size of the spread; they are too few to put an interval on it.
+
+Reports: `reports/sasrec_128.json`, `reports/sasrec_256.json`, `reports/sasrec_128_s1.json`, `reports/sasrec_128_s2.json`. Everything below uses width 128, seed 0, unless it says otherwise.
 
 #### Markov + transformer blend
 
@@ -198,8 +214,19 @@ The same blend as before with the transformer in the GRU's place. The weight on 
 | Markov + transformer blend | 0.361 | 0.356 to 0.366 | 0.227 |
 
 - **Best hit rate in the project:** +0.025 over Markov (+0.023 to +0.026), +0.020 over the transformer alone (+0.017 to +0.021), and +0.010 over the Markov + GRU blend (+0.009 to +0.012). All are paired intervals on the same sittings.
-- **Not the best MRR.** It is 0.0015 below Markov (-0.0029 to -0.0002) and below the Markov + GRU blend (0.236). The weight was tuned for hit rate at 20, and a blend that leans on the transformer inherits its weaker ordering near the top of the list.
+- **Not the best MRR.** It is 0.0015 below Markov (-0.0029 to -0.0002) and below the Markov + GRU blend (0.236). The weight was tuned for hit rate at 20, and a blend that leans on the transformer inherits its weaker ordering near the top of the list. With other training seeds the sign against Markov changes (below).
 - **Per question** (171,170): both right 35.9%, only Markov 3.6%, only the transformer 5.0%, both wrong 55.4%. The blend got 627 right that both models missed and lost 3,903 that at least one had.
+
+Blending each retrained seed the same way (`reports/blend_sasrec_s1.json`, `reports/blend_sasrec_s2.json`):
+
+| Seed | Weight on Markov | Blend hit rate at 20 | Blend MRR at 20 | Minus Markov, hit rate (paired interval) | Minus Markov, MRR (paired interval) |
+|---|---|---|---|---|---|
+| 0 | 0.3 | 0.361 | 0.227 | +0.025 (+0.023 to +0.026) | -0.0015 (-0.0029 to -0.0002) |
+| 1 | 0.4 | 0.361 | 0.231 | +0.024 (+0.023 to +0.026) | +0.0020 (+0.0008 to +0.0033) |
+| 2 | 0.2 | 0.361 | 0.226 | +0.024 (+0.022 to +0.026) | -0.0028 (-0.0042 to -0.0014) |
+
+- **The hit-rate gain is stable:** 0.3606 to 0.3615 across seeds, all ahead of Markov by about 0.024, and all above the Markov + GRU blend (0.351; the paired comparison with it was run for seed 0 only).
+- **The MRR verdict against Markov is not stable.** Its sign follows the tuned weight: the more weight on Markov, the better the MRR. The weight itself is poorly pinned down, because validation hit rate is nearly flat between 0.2 and 0.4 (it moves by at most 0.0011 for any seed). So the blend's MRR is roughly level with Markov's, within 0.003 either way, rather than reliably below it. It stays below the Markov + GRU blend (0.236) for every seed.
 
 Scored on the laptop, the transformer alone gives 0.3419 and MRR 0.2147, against 0.3419 and 0.2155 in the GPU run; the difference is in the fourth decimal and comes from the two machines' arithmetic.
 
@@ -225,7 +252,7 @@ Hit rate at 20 by slice (`reports/slices_sasrec.json`), with the transformer-min
 - **Its lead over the GRU does not grow with history.** Transformer minus GRU is +0.034 after one song, +0.037 after 2 to 4, +0.037 after 5 to 9 and +0.035 after ten or more (paired, from the two per-question tables). The gain is already there when there is only one song to look at, so reaching earlier songs directly does not explain why the transformer beats the GRU.
 - **The blend beats Markov in every slice,** by +0.014 to +0.055.
 
-These are descriptions of where the scores differ, not tested explanations. Each transformer was trained once.
+These are descriptions of where the scores differ, not tested explanations. The slices use the seed-0 transformer only; they were not repeated for seeds 1 and 2.
 
 ```bash
 .venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/sasrec_128.pt --max-val-sessions 5000 --out reports/blend_sasrec.json
