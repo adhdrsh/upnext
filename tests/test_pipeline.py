@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from upnext.baselines import MarkovNext, Popularity, SessionCooc
-from upnext.evaluate import bootstrap_ci, session_scores
+from upnext.evaluate import bootstrap_ci, fresh_sessions, sample_sessions, session_scores
 from upnext.extract import extract, parse_listen
 from upnext.sessions import build_sessions, load_sessions
 from upnext.synth import make_listens
@@ -274,3 +274,16 @@ def test_training_seed_changes_the_run_but_not_the_validation_sittings(monkeypat
             for s in (0, 1)]
     assert held_out[0].tolist() == held_out[1].tolist()
     assert not np.allclose(runs[0].history_[0]["train_loss"], runs[1].history_[0]["train_loss"])
+
+
+def test_fresh_sessions_are_exactly_the_ones_never_sampled():
+    """The fresh check must score only sittings outside the reported sample, and all of them."""
+    sessions = [np.array([i, i + 1]) for i in range(500)]
+    used = sample_sessions(sessions, 120)
+    fresh = fresh_sessions(sessions, used=120)
+    used_ids = {int(s[0]) for s in used}
+    fresh_ids = [int(s[0]) for s in fresh]
+    assert len(fresh) == 380 and used_ids.isdisjoint(fresh_ids)
+    assert used_ids | set(fresh_ids) == set(range(500))
+    assert fresh_ids == sorted(fresh_ids)                  # file order, so the result does not depend on the sample
+    assert fresh_sessions(sessions, used=500) == []

@@ -26,6 +26,19 @@ def sample_sessions(sessions: Sequence[np.ndarray], max_sessions: Optional[int] 
     return sessions
 
 
+def fresh_sessions(sessions: Sequence[np.ndarray], used: int = 20_000, seed: int = 0):
+    """The sittings that sample_sessions(sessions, used, seed) did not pick, in file order.
+
+    Every reported test number comes from that sample, so these sittings have never
+    been scored. docs/fresh_test_plan.md scores them once, as a check on the sample.
+    """
+    if len(sessions) <= used:
+        return []
+    picked = np.zeros(len(sessions), dtype=bool)
+    picked[np.random.default_rng(seed).choice(len(sessions), used, replace=False)] = True
+    return [s for s, p in zip(sessions, picked) if not p]
+
+
 def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessions: Optional[int] = None,
                    seed: int = 0) -> Dict[str, np.ndarray]:
     """Per-session hit@k and mrr@k. `model.recommend(prefix, k)` returns item ids, best first."""
