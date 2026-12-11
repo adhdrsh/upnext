@@ -49,7 +49,9 @@ ABSTRACT = [
     "paired interval above zero), but ranks the right song lower in every seed. Blending Markov with the "
     "transformer gives the best hit rate, 0.361 in every seed. The transformer scores 0.055 to 0.058 on the 54% "
     "of transitions never seen in training, where Markov scores zero, and its lead grows with how much of the "
-    "session it has seen. The published finding holds for the GRU but, narrowly, not for the transformer.",
+    "session it has seen. Scored once more on 111,571 test sessions no earlier decision had seen, with seven "
+    "predictions fixed in advance, every comparison held. The published finding holds for the GRU but, "
+    "narrowly, not for the transformer.",
 ]
 
 ROWS = [

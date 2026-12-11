@@ -18,6 +18,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Markov + transformer blend | done; beats Markov by 0.024 to 0.025 on hit rate in each of three training seeds; best system so far |
 | SASRec-style transformer | done; width 128 edges Markov on hit rate (+0.005 to +0.008 over three seeds), loses on MRR |
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
+| Confirmation on untouched test sittings | done; all seven predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | not started |
 
 ## First results on real data
@@ -274,6 +275,45 @@ These are descriptions of where the scores differ, not tested explanations.
 .venv/bin/python -m upnext.run_blend data/processed/sessions data/processed/models/sasrec_128.pt --max-val-sessions 5000 --out reports/blend_sasrec.json
 .venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128.pt --blend-report reports/blend_sasrec.json --cache data/processed/questions_sasrec.parquet --out reports/slices_sasrec.json
 .venv/bin/python -m upnext.run_slices data/processed/sessions data/processed/models/sasrec_128_s1.pt --blend-report reports/blend_sasrec_s1.json --cache data/processed/questions_sasrec_s1.parquet --out reports/slices_sasrec_s1.json
+```
+
+## Confirmation on untouched test sittings
+
+Every test number above comes from the same random 20,000 of the 131,571 test sittings, and choices were made while those numbers were visible. As a check, the finished systems were scored once on the other 111,571 sittings (975,213 predictions), which nothing had scored before. The plan, with seven predictions, was committed before any of them was scored (`docs/fresh_test_plan.md`, commit `d69020f`), and so was the scorer (`9d15da0`). Models and blend weights were frozen: the saved files and the weights from the existing blend reports, with nothing retrained or retuned. Same three test days and same listeners, so this checks reuse of the 20,000 sample, not a new period.
+
+**All seven predictions held**, 18 checks in all. Each passes if its paired 95% interval is on the predicted side of zero.
+
+| # | Prediction | Untouched sittings (paired interval) | Used 20,000 |
+|---|---|---|---|
+| P1 | Transformer beats Markov on hit rate, seeds 0 / 1 / 2 | +0.0058 (+0.0048 to +0.0068) / +0.0082 (+0.0072 to +0.0092) / +0.0060 (+0.0050 to +0.0070) | +0.005 / +0.008 / +0.005 |
+| P2 | Transformer behind Markov on MRR | -0.0136 / -0.0117 / -0.0130, every interval below zero | -0.013 / -0.011 / -0.013 |
+| P3 | GRU behind Markov on hit rate | -0.0295 (-0.0305 to -0.0285) | -0.030 |
+| P4 | Markov + GRU blend beats Markov, hit rate and MRR | +0.0137 (+0.0132 to +0.0143) and +0.0078 (+0.0074 to +0.0082) | +0.014 and +0.007 |
+| P5 | Markov + transformer blend beats Markov on hit rate | +0.0240 / +0.0235 / +0.0244, every interval above +0.022 | +0.025 / +0.024 / +0.024 |
+| P6 | Markov + transformer blend beats the Markov + GRU blend on hit rate | +0.0103 / +0.0098 / +0.0107, every interval above +0.009 | +0.010 / +0.010 / +0.009 |
+| P7 | Width 256 below width 128 on hit rate, against each seed | -0.0063 / -0.0087 / -0.0065, every interval below zero | -0.006 / -0.009 / -0.006 |
+
+Scores on the untouched sittings:
+
+| Model | Hit rate at 20 | 95% interval | MRR at 20 |
+|---|---|---|---|
+| Popularity | 0.019 | 0.018 to 0.020 | 0.006 |
+| Markov | 0.333 | 0.331 to 0.336 | 0.226 |
+| GRU (larger) | 0.304 | 0.302 to 0.306 | 0.209 |
+| Transformer, width 128, seeds 0 / 1 / 2 | 0.339 / 0.342 / 0.339 | 0.337 to 0.344 over the three | 0.213 / 0.215 / 0.213 |
+| Transformer, width 256 | 0.333 | 0.331 to 0.335 | 0.208 |
+| Markov + GRU blend | 0.347 | 0.345 to 0.350 | 0.234 |
+| Markov + transformer blend, seeds 0 / 1 / 2 | 0.357 / 0.357 / 0.358 | 0.355 to 0.360 over the three | 0.225 / 0.228 / 0.223 |
+
+- **The fragile claim held.** The transformer's lead over Markov, half a point on the used sample, is +0.006 to +0.008 here, with paired intervals of about ±0.001.
+- **The gaps between systems barely moved.** Across the 18 predicted gaps the largest change from the used sample is 0.0012 (seed 2's blend over the GRU blend, +0.0094 to +0.0107); most moved by 0.0008 or less.
+- **Every system scores slightly lower,** by 0.0026 to 0.0041 on hit rate (popularity by 0.0005). All stay inside their intervals from the used sample. Because the drop is shared, it says these sittings are a little harder overall, not that the used sample favoured any model.
+- **The blend's MRR against Markov, which had no prediction,** came out -0.0012, +0.0018 and -0.0029 for seeds 0, 1 and 2: the same pattern as before, so "roughly level" stands.
+
+Report: `reports/fresh_test.json`; per-sitting scores in `data/processed/fresh_scores.parquet`. Scoring took 58 minutes on the laptop with two CPU threads.
+
+```bash
+.venv/bin/python -m upnext.run_fresh data/processed/sessions --threads 2
 ```
 
 ## Setup

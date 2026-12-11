@@ -1,6 +1,8 @@
 # Plan: one confirmation run on untouched test sittings
 
-Status: **planned, not run.** This file is committed before any untouched sitting is scored, so the predictions below are fixed in advance. Git history is the record of that.
+Status: **run once on 11 December 2026. All seven predictions held** (18 checks). Results are in the README section "Confirmation on untouched test sittings" and in `reports/fresh_test.json`.
+
+This plan was committed (`d69020f`) before any untouched sitting was scored, and the scorer (`9d15da0`) before the full run. Apart from this status note, the text below is unchanged from that commit, so the predictions are as they were fixed in advance.
 
 ## Why
 

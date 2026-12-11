@@ -1,0 +1,550 @@
+{
+  "_setup": {
+    "plan": "docs/fresh_test_plan.md",
+    "k": 20,
+    "used_sample": 20000,
+    "fresh_sittings": 111571,
+    "predictions_scored": 975213,
+    "blend_weights": {
+      "gru": 0.6,
+      "sasrec_128_s0": 0.3,
+      "sasrec_128_s1": 0.4,
+      "sasrec_128_s2": 0.2
+    },
+    "seconds": {
+      "popularity": 2,
+      "markov": 213,
+      "gru": 835,
+      "sasrec_128_s0": 521,
+      "sasrec_128_s1": 544,
+      "sasrec_128_s2": 587,
+      "sasrec_256": 765
+    }
+  },
+  "systems": {
+    "popularity": {
+      "hit@20": {
+        "mean": 0.018820905524416745,
+        "lo": 0.018098350857192434,
+        "hi": 0.019539489088689438,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.005924487736182188,
+        "lo": 0.0056814166486169665,
+        "hi": 0.0061745263244309305,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.019335643003653206,
+        "lo": 0.017679416955877877,
+        "hi": 0.021183886309532305,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "markov": {
+      "hit@20": {
+        "mean": 0.333328264150366,
+        "lo": 0.3311825895235081,
+        "hi": 0.33584494179441726,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.22628249810027395,
+        "lo": 0.2244438328345972,
+        "hi": 0.22825232886184102,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3366678386195627,
+        "lo": 0.33115780107879517,
+        "hi": 0.3415159160200714,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "gru": {
+      "hit@20": {
+        "mean": 0.3037879829792238,
+        "lo": 0.3015329189706246,
+        "hi": 0.3061358606294392,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.20918530726293172,
+        "lo": 0.20730066913231146,
+        "hi": 0.21112865903096076,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3068402263943445,
+        "lo": 0.3016058330842759,
+        "hi": 0.31173890716445235,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "blend_gru": {
+      "hit@20": {
+        "mean": 0.34705592186649087,
+        "lo": 0.34485920207310433,
+        "hi": 0.3496553209546863,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.2340640642810543,
+        "lo": 0.23230587743058517,
+        "hi": 0.23610104075606742,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.35116010653359664,
+        "lo": 0.3456374238559221,
+        "hi": 0.3562500659111227,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "sasrec_128_s0": {
+      "hit@20": {
+        "mean": 0.33908399384078497,
+        "lo": 0.336955620539488,
+        "hi": 0.34156362824177783,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.21266487285292168,
+        "lo": 0.21095394211018645,
+        "hi": 0.21460846048306678,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3418541433443278,
+        "lo": 0.33633538209187464,
+        "hi": 0.346912896714746,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "blend_sasrec_128_s0": {
+      "hit@20": {
+        "mean": 0.357351663546793,
+        "lo": 0.3550479774199521,
+        "hi": 0.3600026239530821,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.22505358971031408,
+        "lo": 0.223277062459429,
+        "hi": 0.22703275115483554,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.36148722138052447,
+        "lo": 0.35586212458991506,
+        "hi": 0.3663330643944381,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "sasrec_128_s1": {
+      "hit@20": {
+        "mean": 0.34154874104896166,
+        "lo": 0.3393298830067051,
+        "hi": 0.3440501169982451,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.21454931770350763,
+        "lo": 0.21273165718577616,
+        "hi": 0.2164430034340211,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3448720736902251,
+        "lo": 0.3393033475278126,
+        "hi": 0.3499348757810206,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "blend_sasrec_128_s1": {
+      "hit@20": {
+        "mean": 0.35684827715750433,
+        "lo": 0.354654418760968,
+        "hi": 0.3594889751350017,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.2281237827620566,
+        "lo": 0.22629998582389477,
+        "hi": 0.23010024400521725,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.36095440724002603,
+        "lo": 0.3553743593752225,
+        "hi": 0.3660333500562786,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "sasrec_128_s2": {
+      "hit@20": {
+        "mean": 0.3393338780189938,
+        "lo": 0.33707194946548824,
+        "hi": 0.34183364109268016,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.213320233750325,
+        "lo": 0.21156886303313907,
+        "hi": 0.2151625653660577,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3419100107040546,
+        "lo": 0.33642394894666294,
+        "hi": 0.3469391764345323,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "blend_sasrec_128_s2": {
+      "hit@20": {
+        "mean": 0.3577124486266075,
+        "lo": 0.3553825404498003,
+        "hi": 0.3603083339637706,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.2233444491853385,
+        "lo": 0.22159728274920654,
+        "hi": 0.22524925958913952,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.36060365046219783,
+        "lo": 0.35493141028319863,
+        "hi": 0.3657027456696213,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    },
+    "sasrec_256": {
+      "hit@20": {
+        "mean": 0.3328282404312965,
+        "lo": 0.33058408016806423,
+        "hi": 0.33533190877804564,
+        "n": 111571
+      },
+      "mrr@20": {
+        "mean": 0.2080242771106768,
+        "lo": 0.20622481437134876,
+        "hi": 0.21000859956638324,
+        "n": 111571
+      },
+      "used_sample_hit": {
+        "mean": 0.3358958569081202,
+        "lo": 0.33047721362422294,
+        "hi": 0.34082827599801835,
+        "n": 20000
+      },
+      "fresh_hit_inside_used_interval": true
+    }
+  },
+  "predictions": [
+    {
+      "id": "P1",
+      "prediction": "transformer seed 0 beats Markov on hit rate",
+      "a": "sasrec_128_s0",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.005755729690419056,
+        "lo": 0.004767670974469049,
+        "hi": 0.006759930403363621,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P1",
+      "prediction": "transformer seed 1 beats Markov on hit rate",
+      "a": "sasrec_128_s1",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.008220476898595641,
+        "lo": 0.007215416499790073,
+        "hi": 0.009158901039887314,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P1",
+      "prediction": "transformer seed 2 beats Markov on hit rate",
+      "a": "sasrec_128_s2",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.0060056138686277825,
+        "lo": 0.005036155333281946,
+        "hi": 0.007025054661481214,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P2",
+      "prediction": "transformer seed 0 is behind Markov on MRR",
+      "a": "sasrec_128_s0",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": -0.013617625247352248,
+        "lo": -0.014253340214223897,
+        "hi": -0.012934794751270592,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P2",
+      "prediction": "transformer seed 1 is behind Markov on MRR",
+      "a": "sasrec_128_s1",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": -0.011733180396766293,
+        "lo": -0.012387927119161538,
+        "hi": -0.011066371543308088,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P2",
+      "prediction": "transformer seed 2 is behind Markov on MRR",
+      "a": "sasrec_128_s2",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": -0.012962264349948975,
+        "lo": -0.013618396273856056,
+        "hi": -0.01228318356118598,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P3",
+      "prediction": "tuned GRU is behind Markov on hit rate",
+      "a": "gru",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": -0.029540281171142175,
+        "lo": -0.0305143056317778,
+        "hi": -0.0285478806392804,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P4",
+      "prediction": "Markov + GRU blend beats Markov on hit rate",
+      "a": "blend_gru",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.013727657716124945,
+        "lo": 0.013172209227687715,
+        "hi": 0.014252785948649946,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P4",
+      "prediction": "Markov + GRU blend beats Markov on MRR",
+      "a": "blend_gru",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": 0.007781566180780421,
+        "lo": 0.007371780532856899,
+        "hi": 0.008215455081932803,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P5",
+      "prediction": "transformer blend seed 0 beats Markov on hit rate",
+      "a": "blend_sasrec_128_s0",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.02402339939642693,
+        "lo": 0.023361534864881867,
+        "hi": 0.024706839499617137,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P5",
+      "prediction": "transformer blend seed 1 beats Markov on hit rate",
+      "a": "blend_sasrec_128_s1",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.023520013007138383,
+        "lo": 0.022863500728472784,
+        "hi": 0.024204275435708262,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P5",
+      "prediction": "transformer blend seed 2 beats Markov on hit rate",
+      "a": "blend_sasrec_128_s2",
+      "b": "markov",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.024384184476241525,
+        "lo": 0.023655555220973852,
+        "hi": 0.02512586467686728,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P6",
+      "prediction": "transformer blend seed 0 beats the GRU blend on hit rate",
+      "a": "blend_sasrec_128_s0",
+      "b": "blend_gru",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.010295741680301985,
+        "lo": 0.009790804980020624,
+        "hi": 0.010857966251196558,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P6",
+      "prediction": "transformer blend seed 1 beats the GRU blend on hit rate",
+      "a": "blend_sasrec_128_s1",
+      "b": "blend_gru",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.009792355291013438,
+        "lo": 0.009307859750840062,
+        "hi": 0.010316779355909087,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P6",
+      "prediction": "transformer blend seed 2 beats the GRU blend on hit rate",
+      "a": "blend_sasrec_128_s2",
+      "b": "blend_gru",
+      "metric": "hit@20",
+      "difference": {
+        "mean": 0.010656526760116579,
+        "lo": 0.010035578249629083,
+        "hi": 0.011282114209825092,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P7",
+      "prediction": "width 256 is below width 128 seed 0 on hit rate",
+      "a": "sasrec_256",
+      "b": "sasrec_128_s0",
+      "metric": "hit@20",
+      "difference": {
+        "mean": -0.006255753409488548,
+        "lo": -0.007107783338518611,
+        "hi": -0.005476700580650427,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P7",
+      "prediction": "width 256 is below width 128 seed 1 on hit rate",
+      "a": "sasrec_256",
+      "b": "sasrec_128_s1",
+      "metric": "hit@20",
+      "difference": {
+        "mean": -0.008720500617665135,
+        "lo": -0.009530430503688646,
+        "hi": -0.00787160529259464,
+        "n": 111571
+      },
+      "passed": true
+    },
+    {
+      "id": "P7",
+      "prediction": "width 256 is below width 128 seed 2 on hit rate",
+      "a": "sasrec_256",
+      "b": "sasrec_128_s2",
+      "metric": "hit@20",
+      "difference": {
+        "mean": -0.006505637587697275,
+        "lo": -0.007382130272227015,
+        "hi": -0.005683841485119383,
+        "n": 111571
+      },
+      "passed": true
+    }
+  ],
+  "unpredicted": [
+    {
+      "what": "transformer blend seed 0 minus Markov on MRR",
+      "a": "blend_sasrec_128_s0",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": -0.0012289083899598248,
+        "lo": -0.0017389224475100739,
+        "hi": -0.0006752929776886148,
+        "n": 111571
+      }
+    },
+    {
+      "what": "transformer blend seed 1 minus Markov on MRR",
+      "a": "blend_sasrec_128_s1",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": 0.001841284661782684,
+        "lo": 0.0013052638634139192,
+        "hi": 0.0023846932324120213,
+        "n": 111571
+      }
+    },
+    {
+      "what": "transformer blend seed 2 minus Markov on MRR",
+      "a": "blend_sasrec_128_s2",
+      "b": "markov",
+      "metric": "mrr@20",
+      "difference": {
+        "mean": -0.0029380489149354416,
+        "lo": -0.0034937544755303963,
+        "hi": -0.0023555587347928036,
+        "n": 111571
+      }
+    }
+  ],
+  "all_predictions_passed": true
+}
