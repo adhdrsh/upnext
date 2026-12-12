@@ -63,6 +63,46 @@ The hybrid beats Markov by 0.021, with a paired interval of +0.020 to +0.022. Th
 - **Replays count:** playing a song again is real behaviour, so a replay counts as a correct guess. 19% of answers are replays. Leaving them out roughly doubles the transformer's lead over Markov, so counting them does not flatter it.
 - **Predictions first:** before each final test, the predictions were committed to git, then the test was scored once.
 
+## How it fits together
+
+```mermaid
+flowchart TD
+    subgraph data["Data"]
+        dl["ListenBrainz daily dumps<br/>download_incremental.sh"] --> ex["Slim listens<br/>extract_parquet.py"]
+        ex --> se["Sittings and time split<br/>sessions.py"]
+    end
+
+    subgraph study["The study: 100,000 most-played songs"]
+        base["Baselines: popularity, co-occurrence, Markov<br/>baselines.py"]
+        nn["GRU and SASRec-style transformer<br/>gru.py, sasrec.py"]
+        bl["Markov + neural blend<br/>blend.py"]
+        ev["Hit rate and MRR at 20, bootstrap intervals<br/>evaluate.py, slices.py, run_fresh.py"]
+        base --> bl
+        nn --> bl
+        base & nn & bl --> ev
+    end
+
+    subgraph open["The open task: all 2.1 million songs"]
+        names["Name index of every song<br/>names.py, resolve.py"]
+        mt["Markov over every song<br/>markov_table.py"]
+        hy["425,461-song transformer + Markov hybrid<br/>open_task.py, open_hybrid.py"]
+        mt --> hy
+    end
+
+    subgraph serving["Serving"]
+        api["FastAPI service and demo page<br/>serve_open.py, api.py, demo.html"]
+        st["Static copy: precomputed answers<br/>make_static_demo.py, site/"]
+        hf["Hugging Face Space"]
+        api --> st --> hf
+    end
+
+    se --> base & nn & mt & hy
+    se --> names
+    ev --> rep["reports/*.json"]
+    hy --> api
+    names --> api
+```
+
 ## Try the demo
 
 **upnext itself can recommend any of the 2.1 million songs heard in training, after a sitting of any length. The online demo cannot: it holds 9,919 starting songs, two songs deep.** Here is why.
