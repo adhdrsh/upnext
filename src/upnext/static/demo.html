@@ -241,7 +241,7 @@ async function replay(n) {
   let d;
   try { d = await api(`/replay${n === "" ? "" : "?sitting=" + encodeURIComponent(n)}`); }
   catch (e) { $("replayout").replaceChildren(el("div", {class: "empty"}, e.message)); return; }
-  $("sittingno").value = d.sitting;
+  $("sittingno").value = d.box ?? d.sitting;  // the static copy numbers its stored sittings 1 to N
   const rows = [];
   d.steps.forEach((st, i) => {
     const prev = d.songs[i];

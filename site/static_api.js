@@ -39,14 +39,15 @@ window.staticApi = (() => {
       .slice(0, limit).map(([id, track, artist, plays]) => ({recording_id: id, track, artist, plays, recommendable: true}));
   }
 
+  // The stored sittings are numbered 1 to N in the box; their real test-sitting numbers still show above the table.
   async function replay(n) {
-    const m = await meta;
-    if (n === null) n = m.replays[Math.floor(Math.random() * m.replays.length)];
-    if (!m.replays.includes(Number(n))) {
-      throw new Error(`This static copy holds ${m.replays.length} of the ${m.of.toLocaleString()} test sittings; ` +
-                      `use "Pick a random test sitting".`);
+    const m = await meta, count = m.replays.length;
+    const pos = n === null ? 1 + Math.floor(Math.random() * count) : Number(n);
+    if (!Number.isInteger(pos) || pos < 1 || pos > count) {
+      throw new Error(`This static copy holds ${count} of the ${m.of.toLocaleString()} test sittings: ` +
+                      `enter a number from 1 to ${count}, or pick one at random.`);
     }
-    return load(`replay/${Number(n)}.json`);
+    return {...(await load(`replay/${m.replays[pos - 1]}.json`)), box: pos};
   }
 
   // Say on the page what this copy covers.
@@ -58,6 +59,9 @@ window.staticApi = (() => {
       `each followed by any song recommended after it, and for ${m.replays.length} test sittings. ` +
       `The full version, which takes any of the 2.1 million songs, runs on your own computer from the project's code.`;
     document.getElementById("about").append(note);
+    const box = document.getElementById("sittingno");
+    box.max = m.replays.length; box.min = 1; box.placeholder = `1–${m.replays.length}`;
+    box.previousElementSibling.textContent = `or number (1–${m.replays.length})`;
     document.getElementById("q").placeholder = `Search ${m.start_count.toLocaleString()} starting songs by song or artist`;
     const footer = document.querySelector("footer");
     footer.innerHTML = footer.innerHTML.replace(/ API docs at .*$/s, "")
