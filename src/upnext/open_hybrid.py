@@ -227,8 +227,6 @@ def main() -> None:
         print(json.dumps(prepare(args.open, args.five, args.names, args.out, args.markov_open), indent=2))
         return
 
-    import torch
-
     from .evaluate import sample_sessions
     from .markov_table import MarkovTable
     from .sasrec import load_model
@@ -255,10 +253,6 @@ def main() -> None:
               f"{r['hit@20']['mean']:.4f}  ({report[name]['seconds']}s)", flush=True)
     (args.out / "open_transformer.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"saved {args.out}")
-
-
-if __name__ == "__main__":
-    main()
 
 
 # ---- the hybrid blend (step 9, laptop) -----------------------------------------------------------
@@ -357,12 +351,12 @@ class Candidates:
 
 
 def markov_alone_rr(sittings: Sequence[np.ndarray], table, k: int = 20) -> np.ndarray:
+    from .evaluate import score_one
+
     out = []
     for s in sittings:
         for q in range(1, len(s)):
-            recs = table.recommend(s[:q], k)
-            where = np.flatnonzero(recs == s[q])
-            out.append(1.0 / (where[0] + 1) if where.size else 0.0)
+            out.append(score_one(table.recommend(s[:q], k), s[q])[1])
     return np.array(out)
 
 
@@ -379,3 +373,7 @@ def band_hits(answers: np.ndarray, rr: np.ndarray) -> Dict:
     out["hits_outside_100k"] = float(np.mean(hits >= 100_000))
     out["hits_outside_425k"] = float(np.mean(hits >= TRANSFORMER))
     return out
+
+
+if __name__ == "__main__":
+    main()

@@ -22,16 +22,10 @@ import numpy as np
 
 from .baselines import MarkovNext
 from .blend import Blend, MarkovProbs, rank, tune_weight
-from .evaluate import bootstrap_ci, paired_diff_ci, sample_sessions
+from .evaluate import bootstrap_ci, paired_diff_ci, sample_sessions, score_one
 from .gru import holdout_indices
 from .sasrec import load_model
 from .sessions import load_sessions
-
-
-def _score(recs: np.ndarray, target: int):
-    """(hit, reciprocal rank) of one answer."""
-    where = np.flatnonzero(recs == target)
-    return (1.0, 1.0 / (where[0] + 1)) if where.size else (0.0, 0.0)
 
 
 def main() -> None:
@@ -85,7 +79,7 @@ def main() -> None:
                     "blend": rank(parts, weight, k)}
             got = {}
             for name in names:
-                h, r = _score(recs[name], target)
+                h, r = score_one(recs[name], target)
                 hits[name][i] += h / n
                 mrrs[name][i] += r / n
                 got[name] = int(h)

@@ -31,7 +31,7 @@ from typing import Dict, List, Optional, Sequence, Union
 import numpy as np
 
 from .baselines import MarkovNext
-from .blend import MarkovProbs, rank
+from .blend import MarkovProbs, last_parts, rank
 from .sessions import load_sessions
 
 SYSTEMS = ("blend", "markov", "transformer")
@@ -52,7 +52,7 @@ class Recommender:
                  test: Optional[Sequence[np.ndarray]] = None, resolver=None):
         t = time.time()
         self.resolver = resolver  # resolve.Resolver over every song heard in training, or None
-        self.test = list(test) if test is not None else []  # for the demo's replay; never used to choose anything
+        self._set_test(test)
         self.model, self.weight, self.top = model, weight, top
         self.markov = MarkovNext().fit(train)          # ranking, as in the results tables
         self.markov_probs = MarkovProbs().fit(train)     # the blend's Markov term, as in run_blend and run_fresh
@@ -80,6 +80,10 @@ class Recommender:
                      "names": str(names_dir) if names_dir is not None else None}
         return rec
 
+    def _set_test(self, test) -> None:
+        self.test = list(test) if test is not None else []  # for the demo's replay; never used to choose anything
+        self.replayable = [i for i, x in enumerate(self.test) if 5 <= len(x) <= 15]  # picked from at random
+
     # ---- ranking, by song index ---------------------------------------------------------------
 
     def _probs(self, history: np.ndarray):
@@ -88,17 +92,7 @@ class Recommender:
 
     def _parts(self, history: np.ndarray, probs):
         """Candidate songs and both probabilities for the last position, as Blend.parts builds them."""
-        best = probs.topk(min(self.top, probs.shape[0]))
-        g_ids, g_p = best.indices.numpy(), best.values.numpy()
-        m_ids, m_p = self.markov_probs.lookup(history[-1])
-        if m_ids.size == 0:
-            return g_ids, g_p, np.zeros(len(g_ids), dtype=np.float32)
-        pos = np.minimum(np.searchsorted(m_ids, g_ids), len(m_ids) - 1)
-        m_for_g = np.where(m_ids[pos] == g_ids, m_p[pos], 0.0).astype(np.float32)
-        extra = ~np.isin(m_ids, g_ids)
-        return (np.concatenate([g_ids, m_ids[extra]]),
-                np.concatenate([g_p, probs[m_ids[extra]].numpy()]),
-                np.concatenate([m_for_g, m_p[extra]]))
+        return last_parts(probs, self.markov_probs, history[-1], self.top)
 
     def ranked(self, history: Sequence[int], k: int = 20, system: str = "blend", probs=None) -> np.ndarray:
         """Top-k song indices for a non-empty history of song indices."""
@@ -120,13 +114,14 @@ class Recommender:
             found = [{"rule": "known", "idx": self.index[it["recording_id"]]} if it.get("recording_id") in self.index
                      else {"rule": "unknown", "idx": None} for it in items]
         used, out = [], []
+        described = iter(self.describe([f["idx"] for f in found if RULE_NAMES[f["rule"]] in USED]))
         for it, f in zip(items, found):
             rule = RULE_NAMES[f["rule"]]
             entry = {"given": {k: it.get(k) for k in ("recording_id", "track", "artist")}, "rule": rule,
                      "used": rule in USED, "note": NOTES[rule], "song": None, "heard_as": None}
             if entry["used"]:
                 used.append(int(f["idx"]))
-                entry["song"] = self.describe([f["idx"]])[0]
+                entry["song"] = next(described)
             if rule != "known" and f.get("track") is not None:  # the usual spelling of an unknown id
                 entry["heard_as"] = {"track": f.get("track"), "artist": f.get("artist")}
             out.append(entry)
@@ -150,16 +145,28 @@ class Recommender:
         out = {"system": system, "k": k, "used": len(used), "dropped": dropped,
                "ignored_as_too_old": len(history) - len(used), "fallback": None, "resolution": resolution}
         if not used:
-            out["fallback"] = "popularity: no known song in the history"
-            ids, probs, last = self.markov.pop_.top_[:k], None, None
+            ids, probs, last = self._popular(k), None, None
         else:
             probs = self._probs(np.asarray(used))
             ids, last = self.ranked(used, k, system, probs), used[-1]
-            if system == "markov" and self.markov_probs.lookup(last)[0].size == 0:
-                out["fallback"] = "popularity: the last song was never followed in training"
+        out["fallback"] = self._fallback(system, last, probs)
         out["last_song"] = self.describe([last])[0] if last is not None else None
         out["results"] = self._annotate(ids, last, probs)
         return out
+
+    # Where the two services differ: what popularity is, who follows a song, and why a list fell back.
+    def _popular(self, k: int) -> np.ndarray:
+        return self.markov.pop_.top_[:k]
+
+    def _follower_ids(self, last: int) -> np.ndarray:
+        return self.followers.lookup(last)[0]
+
+    def _fallback(self, system: str, last: Optional[int], probs) -> Optional[str]:
+        if last is None:
+            return "popularity: no known song in the history"
+        if system == "markov" and self.markov_probs.lookup(last)[0].size == 0:
+            return "popularity: the last song was never followed in training"
+        return None
 
     def describe(self, ids: Sequence[int]) -> List[Dict]:
         rows = self.catalogue.iloc[list(ids)]
@@ -191,8 +198,7 @@ class Recommender:
             raise ValueError("no test sittings loaded")
         if sitting is None:
             rng = np.random.default_rng(seed)
-            fits = [i for i, x in enumerate(self.test) if 5 <= len(x) <= 15]
-            sitting = int(rng.choice(fits))
+            sitting = int(rng.choice(self.replayable))
         if not 0 <= sitting < len(self.test):
             raise ValueError(f"sitting must be between 0 and {len(self.test) - 1}")
         s = self.test[sitting]
@@ -200,7 +206,7 @@ class Recommender:
         for t in range(1, len(s)):
             prefix, answer = s[:t], int(s[t])
             probs = self._probs(prefix[-MAX_HISTORY:])
-            f_ids, _ = self.followers.lookup(prefix[-1])
+            f_ids = self._follower_ids(int(prefix[-1]))
             step = {"heard": t, "answer": self.describe([answer])[0],
                     "answer_seen_pair": bool(np.isin(answer, f_ids)),
                     "answer_is_replay": bool(np.isin(answer, prefix)), "systems": {}}
@@ -225,5 +231,6 @@ class Recommender:
         if not q:
             return []
         c = self.catalogue
-        hit = c["track"].str.lower().str.contains(q, regex=False) | c["artist"].str.lower().str.contains(q, regex=False)
+        hit = (c["track"].str.lower().str.contains(q, regex=False, na=False)
+               | c["artist"].str.lower().str.contains(q, regex=False, na=False))
         return self.describe(c.index[hit][:limit])  # the catalogue is in popularity order

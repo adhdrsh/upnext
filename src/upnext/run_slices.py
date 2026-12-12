@@ -44,7 +44,15 @@ def main() -> None:
 
     seq = load_model(args.model).KIND               # "gru" or "sasrec": the sequence model's column name
     models = (seq, "markov", "blend")
+    # The cache stores outcomes, so it is only valid for the model, weight and sittings it was built from.
+    built_from = {"model": args.model.name, "weight": weight, "fresh": args.fresh, "max_test_sessions": args.max_test_sessions}
+    stamp = args.cache.with_suffix(".json")
     if args.cache.exists():
+        if stamp.exists():
+            cached = json.loads(stamp.read_text())
+            assert cached == built_from, f"{args.cache} was built from {cached}, not {built_from}; pass a different --cache"
+        else:  # caches made before the stamp existed: record what they are being used as
+            stamp.write_text(json.dumps(built_from))
         q = pd.read_parquet(args.cache)
         assert seq in q.columns, f"{args.cache} was built for another model; pass a different --cache"
         expected = int(sum(len(x) - 1 for x in sittings["items"]))
@@ -58,6 +66,7 @@ def main() -> None:
         markov = MarkovNext().fit(train_sessions)
         q = question_outcomes(blend, markov, sittings["items"].to_list(), weight, args.k, progress_every=2000, seq=seq)
         q.to_parquet(args.cache)
+        stamp.write_text(json.dumps(built_from))
         print(f"saved {len(q):,} questions to {args.cache}", flush=True)
 
     q = tag_questions(q, sittings, train, num_items)

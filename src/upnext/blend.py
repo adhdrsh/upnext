@@ -65,19 +65,7 @@ class Blend:
         best = probs.topk(min(self.top, probs.shape[1]), dim=-1)
         g_ids_all, g_p_all = best.indices.numpy(), best.values.numpy()
         for t in range(len(session) - 1):
-            g_ids, g_p = g_ids_all[t], g_p_all[t]
-            m_ids, m_p = self.markov.lookup(session[t])
-            if m_ids.size == 0:
-                yield g_ids, g_p, np.zeros(len(g_ids), dtype=np.float32)
-                continue
-            # Markov probability of each GRU candidate (0 where Markov has not seen the pair)
-            pos = np.minimum(np.searchsorted(m_ids, g_ids), len(m_ids) - 1)
-            m_for_g = np.where(m_ids[pos] == g_ids, m_p[pos], 0.0).astype(np.float32)
-            # Markov followers the GRU did not list: fetch the GRU's probability for them
-            extra = ~np.isin(m_ids, g_ids)
-            yield (np.concatenate([g_ids, m_ids[extra]]),
-                   np.concatenate([g_p, probs[t, m_ids[extra]].numpy()]),
-                   np.concatenate([m_for_g, m_p[extra]]))
+            yield add_followers(g_ids_all[t], g_p_all[t], probs[t], self.markov, session[t])
 
     def recommend_all(self, session: np.ndarray, k: int) -> List[np.ndarray]:
         return [rank(p, self.weight, k) for p in self.parts(session)]
@@ -85,6 +73,31 @@ class Blend:
     def recommend(self, prefix: np.ndarray, k: int) -> np.ndarray:
         # parts() ignores the final item (it is the answer), so append a placeholder
         return self.recommend_all(np.append(np.asarray(prefix), 0), k)[-1]
+
+
+def add_followers(g_ids: np.ndarray, g_p: np.ndarray, probs_row, markov: MarkovProbs, last: int) -> Parts:
+    """The model's top songs plus Markov's followers of `last` that it did not list, with both probabilities.
+
+    The one place the blend's candidates are built: the evaluation (Blend.parts), the service
+    (serve.Recommender) and the stand-in study all call it, so they rank alike.
+    """
+    m_ids, m_p = markov.lookup(last)
+    if m_ids.size == 0:
+        return g_ids, g_p, np.zeros(len(g_ids), dtype=np.float32)
+    # Markov probability of each model candidate (0 where Markov has not seen the pair)
+    pos = np.minimum(np.searchsorted(m_ids, g_ids), len(m_ids) - 1)
+    m_for_g = np.where(m_ids[pos] == g_ids, m_p[pos], 0.0).astype(np.float32)
+    # Markov followers the model did not list: fetch the model's probability for them
+    extra = ~np.isin(m_ids, g_ids)
+    return (np.concatenate([g_ids, m_ids[extra]]),
+            np.concatenate([g_p, probs_row[m_ids[extra]].numpy()]),
+            np.concatenate([m_for_g, m_p[extra]]))
+
+
+def last_parts(probs_row, markov: MarkovProbs, last: int, top: int = 100) -> Parts:
+    """add_followers for one position, from that position's probability of every song."""
+    best = probs_row.topk(min(top, probs_row.shape[0]))
+    return add_followers(best.indices.numpy(), best.values.numpy(), probs_row, markov, last)
 
 
 def rank(parts: Parts, weight: float, k: int) -> np.ndarray:

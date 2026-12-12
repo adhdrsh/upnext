@@ -20,9 +20,6 @@ import pandas as pd
 
 from .evaluate import bootstrap_ci, paired_diff_ci
 
-MODELS = ("gru", "markov", "blend")
-
-
 def load_sessions_with_meta(path) -> pd.DataFrame:
     """One row per sitting, in the same order as `sessions.load_sessions`: user, start_ts, items."""
     df = pd.read_parquet(path).sort_values(["session_id", "pos"])

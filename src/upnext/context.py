@@ -152,20 +152,6 @@ def check(sessions_dir: Path, out_dir: Path) -> dict:
     return result
 
 
-def load_context(path: Path):
-    """Each sitting as a list of plays: (idx or -1, recording id, track, artist), in order, plus the
-    known-only sitting (an int array, as load_sessions returns it). Sittings come in session order."""
-    import numpy as np
-    import pandas as pd
-
-    df = pd.read_parquet(path)
-    out = []
-    for _, g in df.groupby("session_id", sort=True):
-        idx = g["idx"].fillna(-1).to_numpy(dtype=np.int64)
-        out.append((idx, g["item"].tolist(), g["track"].tolist(), g["artist"].tolist()))
-    return out
-
-
 def main() -> None:
     from upnext.sessions import _date
 

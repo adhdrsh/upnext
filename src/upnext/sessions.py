@@ -9,8 +9,10 @@ Steps, all in DuckDB so they scale past memory:
   6. sessions that START before `split_ts` are train, the rest are test
 
 Splitting by session start time (never at random) is what stops the model
-seeing the future. Test items that never occur in train are dropped from the
-vocabulary, because no model here can predict an item it has never seen.
+seeing the future. The vocabulary is counted on the training period only, so a
+test song outside it is dropped. A song can still be in the vocabulary yet
+never appear in train.parquet (its plays may all be in sittings filtered out by
+length); no model can predict it, which costs every model alike.
 
 Usage:
     python -m upnext.sessions data/processed/listens data/processed/sessions \

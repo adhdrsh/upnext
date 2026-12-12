@@ -63,10 +63,9 @@ def ceilings(sittings: Sequence[np.ndarray]) -> Dict[str, float]:
 def score_sitting(s: np.ndarray, to_known: np.ndarray, model, markov, markov_probs, weight: float, popular,
                   k: int = 20) -> List[Dict]:
     """One row per question: the answer's id and each system's reciprocal rank (0 for a miss)."""
-    import torch
-
-    from .blend import rank
-    from .standin import blend_parts, transformer_probs
+    from .blend import last_parts, rank
+    from .evaluate import score_one
+    from .standin import transformer_probs
 
     mapped = to_known[s]
     used_pos = np.flatnonzero(mapped >= 0)  # plays the systems can read
@@ -91,22 +90,22 @@ def score_sitting(s: np.ndarray, to_known: np.ndarray, model, markov, markov_pro
             history = seq[lo:c]
             probs = first[c - 1] if c <= MAX_HISTORY else transformer_probs(model, history)[-1]
             recs = {"markov": markov.recommend(history, k), "transformer": probs.topk(k).indices.numpy(),
-                    "blend": rank(blend_parts(probs, markov_probs, int(history[-1])), weight, k)}
+                    "blend": rank(last_parts(probs, markov_probs, int(history[-1])), weight, k)}
         for sy, r in recs.items():
-            where = np.flatnonzero(np.asarray(r) == answer)
-            row[f"{sy}_rr"] = 1.0 / (where[0] + 1) if where.size else 0.0
+            row[f"{sy}_rr"] = score_one(r, answer)[1]
         rows.append(row)
     return rows
 
 
 def score_lookup(s: np.ndarray, systems: Dict, k: int = 20) -> List[Dict]:
     """Rows as score_sitting gives, for systems that read open ids directly (recommend(prefix, k))."""
+    from .evaluate import score_one
+
     rows = []
     for q in range(1, len(s)):
         row = {"answer": int(s[q]), "used": q}
         for name, model in systems.items():
-            where = np.flatnonzero(np.asarray(model.recommend(s[:q], k)) == s[q])
-            row[f"{name}_rr"] = 1.0 / (where[0] + 1) if where.size else 0.0
+            row[f"{name}_rr"] = score_one(model.recommend(s[:q], k), s[q])[1]
         rows.append(row)
     return rows
 

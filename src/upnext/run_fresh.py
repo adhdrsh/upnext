@@ -21,7 +21,7 @@ import pandas as pd
 
 from .baselines import MarkovNext, Popularity
 from .blend import Blend, MarkovProbs, rank
-from .evaluate import bootstrap_ci, fresh_sessions, paired_diff_ci
+from .evaluate import bootstrap_ci, fresh_sessions, paired_diff_ci, score_one
 from .sasrec import load_model
 from .sessions import load_sessions
 
@@ -62,10 +62,6 @@ PREDICTIONS = (
 UNPREDICTED = [(f"transformer blend seed {s} minus Markov on MRR", f"blend_sasrec_128_s{s}", "markov", MRR) for s in SEEDS]
 
 
-def _score(recs, target):
-    where = np.flatnonzero(np.asarray(recs) == target)
-    return (1.0, 1.0 / (where[0] + 1)) if where.size else (0.0, 0.0)
-
 
 def _score_fixed(model, sittings, every):
     """Per-sitting hit and MRR for a model that answers one prefix at a time."""
@@ -73,7 +69,7 @@ def _score_fixed(model, sittings, every):
     for i, s in enumerate(sittings):
         n = len(s) - 1
         for t in range(1, len(s)):
-            h, r = _score(model.recommend(s[:t], K), s[t])
+            h, r = score_one(model.recommend(s[:t], K), s[t])
             hit[i] += h / n
             mrr[i] += r / n
         if every and (i + 1) % every == 0:
@@ -94,13 +90,13 @@ def _score_neural(model, markov_probs, weight, sittings, every):
         n = len(s) - 1
         if weight is None:
             for t, recs in enumerate(model.recommend_all(s, K)):
-                h, r = _score(recs, s[t + 1])
+                h, r = score_one(recs, s[t + 1])
                 alone[0][i] += h / n
                 alone[1][i] += r / n
         else:
             for t, parts in enumerate(b.parts(s)):
                 for out, recs in ((alone, parts[0][:K]), (blend, rank(parts, weight, K))):
-                    h, r = _score(recs, s[t + 1])
+                    h, r = score_one(recs, s[t + 1])
                     out[0][i] += h / n
                     out[1][i] += r / n
         if every and (i + 1) % every == 0:

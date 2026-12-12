@@ -20,13 +20,12 @@ else not at all; Markov reads every used song.
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
-from .serve import MAX_HISTORY, NOTES, RULE_NAMES, SYSTEMS, USED, Item, Recommender
+from .serve import MAX_HISTORY, NOTES, RULE_NAMES, USED, Item, Recommender
 
 TOP = 100        # the transformer's candidates, as in the evaluation
 FOLLOWERS = 100  # Markov followers in the blend, as in the evaluation
@@ -45,7 +44,7 @@ class OpenRecommender(Recommender):
         self.to_model = np.asarray(to_model, dtype=np.int64)
         self.model_songs = int(model.num_items_)
         self.size = len(self.to_model)
-        self.test = list(test) if test is not None else []
+        self._set_test(test)
         self.top = TOP
         self.fit_seconds = 0.0  # nothing is fitted: the Markov table is loaded
 
@@ -151,35 +150,25 @@ class OpenRecommender(Recommender):
             out.append(entry)
         return used, out
 
-    def recommend(self, recording_ids: Sequence[Item], k: int = 20, system: str = "blend") -> Dict:
-        if system not in SYSTEMS:
-            raise ValueError(f"system must be one of {SYSTEMS}")
-        k = int(k)
-        if not 1 <= k <= 100:
-            raise ValueError("k must be between 1 and 100")
-        history, resolution = self.resolve(recording_ids)
-        used = history[-MAX_HISTORY:]
-        out = {"system": system, "k": k, "used": len(used),
-               "dropped": [self._label(r["given"]) for r in resolution if not r["used"]],
-               "ignored_as_too_old": len(history) - len(used), "fallback": None, "resolution": resolution}
-        if not used:
-            out["fallback"] = "popularity: no song in the history was heard in training"
-            ids, probs, last = self.table.top_[:k], None, None
-        else:
-            probs = self._probs(np.asarray(used))
-            ids, last = self.ranked(used, k, system, probs), used[-1]
-            never_followed = len(self.table.followers(last)[0]) == 0
-            if system == "markov" and never_followed:
-                out["fallback"] = "popularity: the last song was never followed in training"
-            elif system == "transformer" and probs is None:
-                out["fallback"] = "popularity: the transformer knows no song in the history"
-            elif system == "blend" and probs is None:
-                out["fallback"] = ("popularity: the transformer knows no song in the history and the last song "
-                                   "was never followed in training" if never_followed
-                                   else "markov: the transformer knows no song in the history")
-        out["last_song"] = self.describe([last])[0] if last is not None else None
-        out["results"] = self._annotate(ids, last, probs)
-        return out
+    def _popular(self, k: int) -> np.ndarray:
+        return self.table.top_[:k]
+
+    def _follower_ids(self, last: int) -> np.ndarray:
+        return self.table.followers(int(last))[0]
+
+    def _fallback(self, system: str, last: Optional[int], probs) -> Optional[str]:
+        if last is None:
+            return "popularity: no song in the history was heard in training"
+        never_followed = len(self.table.followers(last)[0]) == 0
+        if system == "markov" and never_followed:
+            return "popularity: the last song was never followed in training"
+        if system == "transformer" and probs is None:
+            return "popularity: the transformer knows no song in the history"
+        if system == "blend" and probs is None:
+            return ("popularity: the transformer knows no song in the history and the last song "
+                    "was never followed in training" if never_followed
+                    else "markov: the transformer knows no song in the history")
+        return None
 
     def describe(self, ids: Sequence[int]) -> List[Dict]:
         return [dict(s, recommendable=True) for s in self.resolver.songs(ids)]
@@ -197,34 +186,6 @@ class OpenRecommender(Recommender):
             out.append({"rank": rank_, **info, "p_markov": share.get(song, 0.0), "p_model": p_model,
                         "seen_pair": (song in share) if last is not None else None})
         return out
-
-    def replay(self, sitting: Optional[int] = None, k: int = 20, show: int = 5, seed: Optional[int] = None) -> Dict:
-        if not self.test:
-            raise ValueError("no test sittings loaded")
-        if sitting is None:
-            rng = np.random.default_rng(seed)
-            fits = [i for i, x in enumerate(self.test) if 5 <= len(x) <= 15]
-            sitting = int(rng.choice(fits))
-        if not 0 <= sitting < len(self.test):
-            raise ValueError(f"sitting must be between 0 and {len(self.test) - 1}")
-        s = self.test[sitting]
-        steps = []
-        for t in range(1, len(s)):
-            prefix, answer = s[:t], int(s[t])
-            probs = self._probs(prefix)
-            f_ids = self.table.followers(int(prefix[-1]))[0]
-            step = {"heard": t, "answer": self.describe([answer])[0],
-                    "answer_seen_pair": bool(np.isin(answer, f_ids)),
-                    "answer_is_replay": bool(np.isin(answer, prefix)), "systems": {}}
-            for system in SYSTEMS:
-                ids = self.ranked(prefix, k, system, probs)
-                where = np.flatnonzero(ids == answer)
-                step["systems"][system] = {"rank": int(where[0]) + 1 if where.size else None,
-                                           "top": self._annotate(ids[:show], int(prefix[-1]), probs)}
-            steps.append(step)
-        hits = {sys_: sum(st["systems"][sys_]["rank"] is not None for st in steps) for sys_ in SYSTEMS}
-        return {"sitting": sitting, "of": len(self.test), "k": k, "songs": self.describe(s.tolist()),
-                "steps": steps, "hits": hits}
 
     def search(self, query: str, limit: int = 20) -> List[Dict]:
         return [{"recording_id": r["recording_id"], "track": r["track"], "artist": r["artist"],

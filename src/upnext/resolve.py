@@ -22,8 +22,25 @@ from typing import Dict, List, Optional, Sequence, Union
 
 from .names import SEP, key, normalise
 
-RULES = ("known", "same name", "artist", "unknown")
 Song = Union[str, Dict[str, Optional[str]]]
+
+
+def _asked(songs: Sequence[Song]) -> List[tuple]:
+    """(recording id, text key) for each song asked about; either may be None."""
+    out = []
+    for s in songs:
+        s = {"recording_id": s} if isinstance(s, str) else dict(s)
+        text_key = key(s.get("track"), s.get("artist")) if s.get("track") or s.get("artist") else None
+        out.append((s.get("recording_id"), text_key))
+    return out
+
+
+def _like(query: str) -> Optional[str]:
+    """An ILIKE pattern (with ESCAPE '\\') matching the query anywhere; None for an empty query."""
+    q = query.strip()
+    if not q:
+        return None
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 class Resolver:
@@ -59,11 +76,7 @@ class Resolver:
         "idx" is the known song to use (None when unknown); for "artist" it is the artist's most
         played known song.
         """
-        asked = []
-        for s in songs:
-            s = {"recording_id": s} if isinstance(s, str) else dict(s)
-            text_key = key(s.get("track"), s.get("artist")) if s.get("track") or s.get("artist") else None
-            asked.append((s.get("recording_id"), text_key))
+        asked = _asked(songs)
         if not asked:
             return []
         rows = self.con.execute(
@@ -99,10 +112,9 @@ class Resolver:
     def search(self, query: str, limit: int = 20) -> List[Dict]:
         """Recordings whose track or artist contains the query (case ignored), most played first,
         among every recording heard in training. "idx" is None for songs that cannot be recommended."""
-        q = query.strip()
-        if not q:
+        like = _like(query)
+        if like is None:
             return []
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self.con.execute(
             "SELECT item, track, artist, plays, idx FROM recordings "
             "WHERE track ILIKE ? ESCAPE '\\' OR artist ILIKE ? ESCAPE '\\' ORDER BY plays DESC, idx NULLS LAST, item LIMIT ?",
@@ -112,11 +124,6 @@ class Resolver:
 
     def size(self) -> int:
         return self.con.execute("SELECT count(*) FROM recordings").fetchone()[0]
-
-    def artist_songs(self, artist_key: str, limit: int = 50) -> List[int]:
-        """An artist's known songs, most played first: the pool a stand-in rule picks from."""
-        return [r[0] for r in self.con.execute(
-            "SELECT idx FROM artists WHERE artist_key = ? ORDER BY rank LIMIT ?", [artist_key, limit]).fetchall()]
 
     def rules_for_all_recordings(self):
         """The rule and song for every recording id in the index, in one table, for scoring whole sittings."""
@@ -132,7 +139,7 @@ class Resolver:
         ).df()
 
 
-__all__ = ["Resolver", "OpenResolver", "RULES", "normalise"]
+__all__ = ["Resolver", "OpenResolver", "normalise"]
 
 
 class OpenResolver(Resolver):
@@ -166,11 +173,7 @@ class OpenResolver(Resolver):
         con.execute("CREATE INDEX recordings_oidx ON recordings (oidx)")
 
     def resolve(self, songs: Sequence[Song]) -> List[Dict]:
-        asked = []
-        for s in songs:
-            s = {"recording_id": s} if isinstance(s, str) else dict(s)
-            text_key = key(s.get("track"), s.get("artist")) if s.get("track") or s.get("artist") else None
-            asked.append((s.get("recording_id"), text_key))
+        asked = _asked(songs)
         if not asked:
             return []
         rows = self.con.execute(
@@ -217,10 +220,9 @@ class OpenResolver(Resolver):
                 for _, item, track, artist, plays in rows]
 
     def search(self, query: str, limit: int = 20) -> List[Dict]:
-        q = query.strip()
-        if not q:
+        like = _like(query)
+        if like is None:
             return []
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self.con.execute(
             "SELECT item, track, artist, plays, oidx FROM recordings "
             "WHERE track ILIKE ? ESCAPE '\\' OR artist ILIKE ? ESCAPE '\\' ORDER BY plays DESC, oidx LIMIT ?",

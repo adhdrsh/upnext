@@ -1,8 +1,5 @@
-"""GRU next-song model.
-
-Step 1 (done): the model class below.
-Step 2 (next): a wrapper with fit(sessions) and recommend(prefix, k), so the
-existing evaluation code can score it exactly like the baselines.
+"""GRU next-song model: the network, and GRURecommender, which trains it (with resume and a time
+budget) and answers recommend(prefix, k) so the evaluation scores it exactly like the baselines.
 
 Check your work with:
     .venv/bin/python scripts/check_gru.py

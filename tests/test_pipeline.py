@@ -106,6 +106,13 @@ def test_extract_parquet_archive(tmp_path):
     assert out["user"].tolist() == ["7", "8"] and out["ts"].tolist() == [1_700_000_000, 1_700_000_300]
     assert out["track"].tolist() == ["y", "z"]
 
+    # A second archive added later: the re-run keeps the first archive's counts.
+    with tarfile.open(src / "listenbrainz-spark-dump-2.tar", "w") as tar:
+        tar.add(src / "0.parquet", arcname="dump/0.parquet")
+    total = extract_all(src, tmp_path / "out", since=1_600_000_000)
+    assert total["rows_in"] == 6 and total["kept"] == 4 and len(total["archives"]) == 2
+    assert not list((tmp_path / "out").glob("*.tmp"))
+
 
 def test_metrics_on_a_hand_checked_case():
     class Fixed:
@@ -516,7 +523,7 @@ def test_resolver_rules_in_order(tmp_path):
         ("known", vocab["y"]),  # a known id wins over its text
     ]
     assert got[2]["track"] == "Rare" and got[2]["artist_key"] == "band"
-    assert res.resolve([]) == [] and res.artist_songs("band") == [vocab["x"], vocab["y"]]
+    assert res.resolve([]) == []
     assert [g["rule"] for g in res.resolve(["y", "r"])] == ["known", "artist"]  # ids only, no text at all
     table = res.rules_for_all_recordings().set_index("item")
     assert table.loc["x2", "rule"] == "same name" and table.loc["r", "rule"] == "artist"

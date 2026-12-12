@@ -146,14 +146,17 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 
 // ---- build a sitting
 const sitting = [];
-let searchTimer;
+let searchTimer, searchNo = 0, refreshNo = 0;
 $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); });
 $("q").addEventListener("keydown", (e) => { if (e.key === "Escape") $("found").hidden = true; });
 document.addEventListener("click", (e) => { if (!e.target.closest(".search")) $("found").hidden = true; });
 async function search() {
   const q = $("q").value.trim();
+  const my = ++searchNo;
   if (!q) { $("found").hidden = true; return; }
-  const songs = await api(`/songs?q=${encodeURIComponent(q)}&limit=12`);
+  let songs;
+  try { songs = await api(`/songs?q=${encodeURIComponent(q)}&limit=12`); } catch (e) { songs = []; }
+  if (my !== searchNo) return;  // a newer search has started
   $("found").replaceChildren(...(songs.length ? songs.map((s) => el("button", {onclick: () => add(s)}, name(s),
       s.recommendable ? null : el("span", {class: "tag out"}, "not recommendable"),
       el("div", {class: "meta"}, `${s.plays.toLocaleString()} plays · ${s.recording_id.slice(0, 8)}`)))
@@ -176,8 +179,12 @@ function chips(resolution) {
 }
 async function refresh() {
   $("chips").replaceChildren(...chips().filter(Boolean));
+  const my = ++refreshNo;
   const history = sitting.map((s) => s.recording_id);
-  const outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys})));
+  let outs;
+  try { outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys}))); }
+  catch (e) { if (my === refreshNo) $("buildmsg").textContent = `Could not get recommendations: ${e.message}`; return; }
+  if (my !== refreshNo) return;  // the sitting changed while waiting; a newer request will draw
   $("chips").replaceChildren(...chips(outs[0].resolution).filter(Boolean));
   const inSitting = new Set(outs[0].resolution.filter((r) => r.used).map((r) => r.song.recording_id));
   const skipped = outs[0].dropped.length ? ` ${outs[0].dropped.length} of your songs ${outs[0].dropped.length === 1 ? "is" : "are"} outside the songs the systems know and ${outs[0].dropped.length === 1 ? "is" : "are"} skipped (hover for why).` : "";

@@ -74,25 +74,12 @@ def transformer_probs(model, seq: np.ndarray, replace_mask=None, replace_vecs=No
     return torch.softmax(scores, dim=-1)[:, 1:]
 
 
-def blend_parts(probs, markov_probs, last: int, top: int = 100):
-    """As serve.Recommender._parts: the transformer's top songs plus Markov's followers of `last`."""
-    best = probs.topk(min(top, probs.shape[0]))
-    g_ids, g_p = best.indices.numpy(), best.values.numpy()
-    m_ids, m_p = markov_probs.lookup(last)
-    if m_ids.size == 0:
-        return g_ids, g_p, np.zeros(len(g_ids), dtype=np.float32)
-    pos = np.minimum(np.searchsorted(m_ids, g_ids), len(m_ids) - 1)
-    m_for_g = np.where(m_ids[pos] == g_ids, m_p[pos], 0.0).astype(np.float32)
-    extra = ~np.isin(m_ids, g_ids)
-    return (np.concatenate([g_ids, m_ids[extra]]), np.concatenate([g_p, probs[m_ids[extra]].numpy()]),
-            np.concatenate([m_for_g, m_p[extra]]))
-
-
 def score_sitting(idx, rule_of, standin, artist_vec, rule, model, markov, markov_probs, weight, k=20):
     """One row per question: hit and reciprocal rank for each system, and how the history differs."""
     import torch
 
-    from .blend import rank
+    from .blend import last_parts, rank
+    from .evaluate import score_one
 
     songs, kind, which = resolved(idx, rule_of, standin, rule)
     questions = np.flatnonzero(kind == 0)[1:]  # every known song after the first, as in the study
@@ -119,14 +106,12 @@ def score_sitting(idx, rule_of, standin, artist_vec, rule, model, markov, markov
         recs = {
             "markov": markov.recommend(history, k),
             "transformer": probs.topk(k).indices.numpy(),
-            "blend": rank(blend_parts(probs, markov_probs, int(history[-1])), weight, k),
+            "blend": rank(last_parts(probs, markov_probs, int(history[-1])), weight, k),
         }
         row = {"standins": int((hk > 0).sum()), "last_is_standin": bool(hk[-1] > 0),
                "unknown_right_before": bool(idx[which[q] - 1] < 0) if which[q] > 0 else False}
         for system, r in recs.items():
-            where = np.flatnonzero(np.asarray(r) == target)
-            row[f"{system}_hit"] = float(where.size > 0)
-            row[f"{system}_rr"] = 1.0 / (where[0] + 1) if where.size else 0.0
+            row[f"{system}_hit"], row[f"{system}_rr"] = score_one(r, target)
         rows.append(row)
     return rows
 

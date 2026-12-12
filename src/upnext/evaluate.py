@@ -39,6 +39,12 @@ def fresh_sessions(sessions: Sequence[np.ndarray], used: int = 20_000, seed: int
     return [s for s, p in zip(sessions, picked) if not p]
 
 
+def score_one(recs, target) -> tuple:
+    """(hit, reciprocal rank) of one answer in a list of recommendations, best first. Every score uses it."""
+    where = np.flatnonzero(np.asarray(recs) == target)
+    return (1.0, 1.0 / (where[0] + 1)) if where.size else (0.0, 0.0)
+
+
 def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessions: Optional[int] = None,
                    seed: int = 0) -> Dict[str, np.ndarray]:
     """Per-session hit@k and mrr@k. `model.recommend(prefix, k)` returns item ids, best first."""
@@ -52,11 +58,9 @@ def session_scores(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessi
         h = r = 0.0
         all_recs = batched(sess, k) if batched is not None else None
         for t in range(1, len(sess)):
-            recs = np.asarray(all_recs[t - 1] if all_recs is not None else model.recommend(sess[:t], k))
-            where = np.flatnonzero(recs == sess[t])
-            if where.size:
-                h += 1.0
-                r += 1.0 / (where[0] + 1)
+            hit, rr = score_one(all_recs[t - 1] if all_recs is not None else model.recommend(sess[:t], k), sess[t])
+            h += hit
+            r += rr
         n = len(sess) - 1
         hits[i], mrrs[i] = h / n, r / n
     return {f"hit@{k}": hits, f"mrr@{k}": mrrs}
@@ -75,7 +79,3 @@ def paired_diff_ci(a: np.ndarray, b: np.ndarray, n_boot: int = 1000, alpha: floa
     """CI for mean(a - b) on the SAME sessions. If the interval excludes 0, the gap is real."""
     return bootstrap_ci(a - b, n_boot, alpha, seed)
 
-
-def evaluate(model, sessions: Sequence[np.ndarray], k: int = 20, max_sessions: Optional[int] = None) -> Dict[str, Dict[str, float]]:
-    scores = session_scores(model, sessions, k, max_sessions)
-    return {name: bootstrap_ci(vals) for name, vals in scores.items()}

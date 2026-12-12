@@ -90,7 +90,10 @@ def iter_listens_files(source: Path) -> Iterator[Tuple[str, Iterable[bytes]]]:
     import contextlib
     import sys
 
-    import zstandard
+    try:
+        import zstandard
+    except ImportError:
+        raise SystemExit('reading .tar.zst archives needs zstandard: pip install -e ".[json]"') from None
 
     # "-" reads the archive from stdin, so `curl URL | python -m upnext.extract - OUT`
     # never stores the (very large) archive on disk.

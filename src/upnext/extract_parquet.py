@@ -56,6 +56,8 @@ def extract_archive(tar_path: Path, out_path: Path, since: Optional[int] = None,
         if not parts:
             return {"archive": tar_path.name, "rows_in": 0, "kept": 0, "kept_without_mbid": 0}
         rows_in = con.execute("SELECT count(*) FROM read_parquet(?)", [parts]).fetchone()[0]
+        # Write under a temporary name, so a killed run never leaves a file that looks finished.
+        tmp_out = out_path.with_suffix(".tmp")
         con.execute(
             f"""
             COPY (
@@ -64,10 +66,11 @@ def extract_archive(tar_path: Path, out_path: Path, since: Optional[int] = None,
                        recording_mbid, recording_msid,
                        recording_name AS track, artist_name AS artist
                 FROM read_parquet(?) {where_sql}
-            ) TO '{out_path}' (FORMAT parquet, COMPRESSION zstd)
+            ) TO '{tmp_out}' (FORMAT parquet, COMPRESSION zstd)
             """,
             [parts],
         )
+        tmp_out.replace(out_path)
     kept, no_mbid = con.execute(
         "SELECT count(*), count(*) FILTER (WHERE recording_mbid IS NULL) FROM read_parquet(?)", [str(out_path)]
     ).fetchone()
@@ -76,18 +79,22 @@ def extract_archive(tar_path: Path, out_path: Path, since: Optional[int] = None,
 
 def extract_all(src_dir: Path, out_dir: Path, since: Optional[int] = None, until: Optional[int] = None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
-    per_archive = []
+    stats_path = out_dir / "extract_stats.json"
+    # Keep the counts of archives extracted by earlier runs, so the totals cover every output file.
+    earlier = json.loads(stats_path.read_text())["archives"] if stats_path.exists() else []
+    done = {a["archive"]: a for a in earlier}
     for tar_path in sorted(src_dir.glob("*.tar")):
         out_path = out_dir / (tar_path.stem + ".parquet")
         if out_path.exists():
             print(f"skip {tar_path.name} (already extracted)")
             continue
         stats = extract_archive(tar_path, out_path, since, until)
-        per_archive.append(stats)
+        done[tar_path.name] = stats
         print(f"{tar_path.name}: kept {stats['kept']:,} of {stats['rows_in']:,}", flush=True)
+    per_archive = [done[name] for name in sorted(done)]
     total = {k: sum(a[k] for a in per_archive) for k in ("rows_in", "kept", "kept_without_mbid")}
     total["archives"] = per_archive
-    (out_dir / "extract_stats.json").write_text(json.dumps(total, indent=2))
+    stats_path.write_text(json.dumps(total, indent=2))
     return total
 
 
