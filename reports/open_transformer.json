@@ -1,0 +1,144 @@
+{
+  "_note": "The transformer over 425,461 songs (all-songs plan step 8), alone on the open task. 'laptop' is recomputed on the CPU from the same model file and is what step 9 uses; 'kaggle_gpu' is the run's own scoring. They differ by about 0.2% in probabilities (reduced-precision GPU arithmetic), which reorders some near-ties only.",
+  "model": "data/processed/models/sasrec_425k.pt",
+  "kaggle_gpu": {
+    "validation": {
+      "sittings": 5000,
+      "seconds": 41,
+      "transformer_alone": {
+        "hit@20": {
+          "mean": 0.2976433802571128,
+          "lo": 0.2877994604350115,
+          "hi": 0.3083246463578754,
+          "n": 5000
+        },
+        "mrr@20": {
+          "mean": 0.20214908965931172,
+          "lo": 0.193817984854834,
+          "hi": 0.2107725497027295,
+          "n": 5000
+        },
+        "by_answer": {
+          "top_100k": {
+            "questions": 35488,
+            "hit": 0.4079688908926961
+          },
+          "100k_to_425k": {
+            "questions": 14923,
+            "hit": 0.32124907860349794
+          },
+          "beyond_425k": {
+            "questions": 11702,
+            "hit": 0.0
+          }
+        },
+        "questions": 62113,
+        "questions_with_no_usable_history": 1677
+      }
+    },
+    "test": {
+      "sittings": 20000,
+      "seconds": 142,
+      "transformer_alone": {
+        "hit@20": {
+          "mean": 0.25042490830782527,
+          "lo": 0.24581891178766077,
+          "hi": 0.255252557627165,
+          "n": 20000
+        },
+        "mrr@20": {
+          "mean": 0.16374442406076373,
+          "lo": 0.15998606637484192,
+          "hi": 0.16764114677346742,
+          "n": 20000
+        },
+        "by_answer": {
+          "top_100k": {
+            "questions": 128048,
+            "hit": 0.40505904035986506
+          },
+          "100k_to_425k": {
+            "questions": 47489,
+            "hit": 0.28259175809134746
+          },
+          "beyond_425k": {
+            "questions": 38222,
+            "hit": 0.0
+          }
+        },
+        "questions": 213759,
+        "questions_with_no_usable_history": 9376
+      }
+    }
+  },
+  "laptop": {
+    "validation": {
+      "sittings": 5000,
+      "transformer_alone": {
+        "hit@20": {
+          "mean": 0.2978256875133486,
+          "lo": 0.2879510675094119,
+          "hi": 0.3084305297195534,
+          "n": 5000
+        },
+        "mrr@20": {
+          "mean": 0.20206987442835475,
+          "lo": 0.19374453103121528,
+          "hi": 0.21069932627914215,
+          "n": 5000
+        },
+        "by_answer": {
+          "top_100k": {
+            "questions": 35488,
+            "hit": 0.40813796212804326
+          },
+          "100k_to_425k": {
+            "questions": 14923,
+            "hit": 0.3211820679488039
+          },
+          "beyond_425k": {
+            "questions": 11702,
+            "hit": 0.0
+          }
+        },
+        "questions": 62113,
+        "questions_with_no_usable_history": 1677,
+        "same_top20_set_as_gpu": 0.9224316970682466
+      }
+    },
+    "test": {
+      "sittings": 20000,
+      "transformer_alone": {
+        "hit@20": {
+          "mean": 0.250390771240409,
+          "lo": 0.24577101913610253,
+          "hi": 0.2552082278877955,
+          "n": 20000
+        },
+        "mrr@20": {
+          "mean": 0.1637447831034117,
+          "lo": 0.16000904389783663,
+          "hi": 0.1676303394284241,
+          "n": 20000
+        },
+        "by_answer": {
+          "top_100k": {
+            "questions": 128048,
+            "hit": 0.40498875421716857
+          },
+          "100k_to_425k": {
+            "questions": 47489,
+            "hit": 0.282402240518857
+          },
+          "beyond_425k": {
+            "questions": 38222,
+            "hit": 0.0
+          }
+        },
+        "questions": 213759,
+        "questions_with_no_usable_history": 9376,
+        "same_top20_set_as_gpu": 0.9315584373055638
+      }
+    }
+  }
+}
