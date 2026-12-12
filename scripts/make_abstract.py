@@ -95,10 +95,10 @@ def build(out: Path = OUT) -> int:
     story = [
         Paragraph("Do Sequence Models Beat Simple Baselines at Predicting the Next Song?", title), Spacer(1, 3),
         Paragraph("An evaluation on ListenBrainz listening logs", subtitle), Spacer(1, 2),
-        Paragraph("Project abstract · work in progress · December 2026", meta), Spacer(1, 3),
+        Paragraph("Project abstract · December 2026", meta), Spacer(1, 3),
         HRFlowable(width="100%", thickness=0.6, color=colors.Color(0.6, 0.6, 0.6)),
         Paragraph("Abstract", heading), *[Paragraph(p, body) for p in ABSTRACT],
-        Paragraph("Results to date", heading), table, Paragraph(TABLE_NOTE, note),
+        Paragraph("Results", heading), table, Paragraph(TABLE_NOTE, note),
         Paragraph("Limitations", heading), Paragraph(LIMITATIONS, body),
         Paragraph(f"<b>Keywords:</b> {KEYWORDS}", note),
     ]
