@@ -1,0 +1,112 @@
+{
+  "_setup": {
+    "split": "test",
+    "sittings": 20000,
+    "questions": 213759,
+    "questions_with_no_usable_history": 9376,
+    "weight": 0.25,
+    "candidates_per_question": 120.6,
+    "markov_table": "markov_open (all open training sittings)"
+  },
+  "hybrid": {
+    "hit@20": {
+      "mean": 0.30732034597079316,
+      "lo": 0.3020230359582903,
+      "hi": 0.3128216669372414,
+      "n": 20000
+    },
+    "mrr@20": {
+      "mean": 0.20735521905891954,
+      "lo": 0.20323021468252025,
+      "hi": 0.21172008248056995,
+      "n": 20000
+    }
+  },
+  "markov_all": {
+    "hit@20": {
+      "mean": 0.28650790594650133,
+      "lo": 0.2813171013324713,
+      "hi": 0.2915798857940811,
+      "n": 20000
+    },
+    "mrr@20": {
+      "mean": 0.2111252819475325,
+      "lo": 0.20662369259187927,
+      "hi": 0.21573997476142806,
+      "n": 20000
+    }
+  },
+  "hybrid_minus_markov_all": {
+    "hit@20": {
+      "mean": 0.020812440024291796,
+      "lo": 0.019551899905599694,
+      "hi": 0.022023816422966552,
+      "n": 20000
+    },
+    "mrr@20": {
+      "mean": -0.0037700628886129777,
+      "lo": -0.004916513149543675,
+      "hi": -0.0026874243985609797,
+      "n": 20000
+    }
+  },
+  "transformer_alone_where_it_has_history": {
+    "hit@20": {
+      "mean": 0.269421384636797,
+      "lo": 0.2644030214827325,
+      "hi": 0.2747394368033724,
+      "n": 20000
+    },
+    "mrr@20": {
+      "mean": 0.18121092702156597,
+      "lo": 0.17723126878363396,
+      "hi": 0.18540334525248733,
+      "n": 20000
+    },
+    "_note": "w = 0; questions with no usable history use Markov alone"
+  },
+  "by_answer": {
+    "hybrid": {
+      "top_100k": {
+        "questions": 128048,
+        "hit": 0.4217949518930401
+      },
+      "100k_to_425k": {
+        "questions": 47489,
+        "hit": 0.3241382214828697
+      },
+      "beyond_425k": {
+        "questions": 38222,
+        "hit": 0.1975040552561352
+      },
+      "hits": 76952,
+      "hits_outside_100k": 0.2981339016529785,
+      "hits_outside_425k": 0.09810011435700176
+    },
+    "markov_all": {
+      "top_100k": {
+        "questions": 128048,
+        "hit": 0.3842309134074722
+      },
+      "100k_to_425k": {
+        "questions": 47489,
+        "hit": 0.3012908252437407
+      },
+      "beyond_425k": {
+        "questions": 38222,
+        "hit": 0.20027732719376276
+      },
+      "hits": 71163,
+      "hits_outside_100k": 0.308629484423085,
+      "hits_outside_425k": 0.10756994505571715
+    }
+  },
+  "hybrid_hits_outside_100k": {
+    "mean": 0.2981339016529785,
+    "lo": 0.28688694771822487,
+    "hi": 0.3105624951208405
+  },
+  "questions_hybrid_hits_markov_misses": 6822,
+  "questions_markov_hits_hybrid_misses": 1033,
+  "seconds": 19
+}

@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 8 done; step 9 tuned, test predictions written** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 9 done** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -206,6 +206,23 @@ This is a new task with a larger answer space, so its numbers are reported separ
      3. **Between 25% and 32% of the hybrid's hits fall outside the 100,000.** Validation gives 30.8% (28.6% to 32.9%). Validation's per-band hit rates applied to the test sample's answer mix (59.9% / 22.2% / 17.9%, step 6; validation's is 57.1% / 24.0% / 18.8%) give 28.3%, so the range is moved down.
      4. **On MRR the hybrid does not beat Markov:** the paired MRR difference's interval includes 0 or lies below it.
      5. **Beyond the 425,461 the hybrid stays within 0.01 of Markov's hit rate,** and among the top 100,000 it is above Markov.
+   - **Test result: all five predictions held** (`reports/open_hybrid_test.json`; predictions committed in `8b55a1b` before the run). 20,000 sittings, 213,759 questions; Markov alone reproduces step 7's 0.2865 exactly.
+
+     | System | Hit@20 | MRR@20 |
+     |---|---|---|
+     | **Hybrid, weight 0.25** | **0.307** (0.302 to 0.313) | 0.207 |
+     | Markov over every song (step 7) | 0.287 (0.281 to 0.292) | 0.211 |
+     | Transformer over 425,461 (step 8) | 0.250 (0.246 to 0.255) | 0.164 |
+     | Today's 100,000-song blend (step 6) | 0.199 (0.195 to 0.204) | 0.128 |
+
+     1. Held: hybrid − Markov on hit@20 is **+0.021** (+0.020 to +0.022), paired; predicted +0.008 to +0.030. The gap is the same as on validation even though both scores fell.
+     2. Held: 0.307, inside 0.29 to 0.32, and +0.108 over today's blend (unpaired; step 6 kept summaries only).
+     3. Held: 29.8% of its hits are outside the 100,000 (28.7% to 31.1%); predicted 25% to 32%. 9.8% are outside the 425,461.
+     4. Held: MRR difference −0.004 (−0.005 to −0.003). The hybrid finds more answers but ranks Markov's hits a little lower.
+     5. Held: beyond the 425,461, 0.198 against Markov's 0.200 (−0.003); among the top 100,000, 0.422 against 0.384. From 100,001 to 425,461: 0.324 against 0.301.
+     - It hits 6,822 questions Markov misses and misses 1,033 that Markov hits.
+     - **Against the ceilings** (step 6): 0.307 is 39% of the 0.797 a system over the 425,461 could reach, and 31% of 1.0 over every song. Today's blend reached 35% of its 0.563.
+     - **What it means for step 10:** the hybrid is the best system on the open task on hit rate, and Markov over every song is slightly better on MRR. Step 10 chooses between them on validation, as planned.
 10. **Choose and serve.** Pick the system for the service on validation, check that it ranks as its evaluation code did (as `check_serve.py` does), measure it (as `measure_api.py` does), and write it up in the README.
 
 ## Storage and memory
