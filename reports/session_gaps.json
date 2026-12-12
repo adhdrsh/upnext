@@ -1,0 +1,164 @@
+{
+  "window": "2026-11-22 to 2026-12-06 (UTC)",
+  "gaps": 17573194,
+  "zero_gaps": 503231,
+  "quartiles_and_p90_minutes": [
+    2.53,
+    3.55,
+    5.23,
+    12.9
+  ],
+  "bands": [
+    {
+      "from_min": 0,
+      "to_min": 1,
+      "gaps": 2082264,
+      "share": 0.11849092430209329,
+      "per_minute_of_band": 0.11849092430209329
+    },
+    {
+      "from_min": 1,
+      "to_min": 2,
+      "gaps": 1198062,
+      "share": 0.06817554054203237,
+      "per_minute_of_band": 0.06817554054203237
+    },
+    {
+      "from_min": 2,
+      "to_min": 3,
+      "gaps": 3034172,
+      "share": 0.1726591079572672,
+      "per_minute_of_band": 0.1726591079572672
+    },
+    {
+      "from_min": 3,
+      "to_min": 4,
+      "gaps": 4241250,
+      "share": 0.24134770264301414,
+      "per_minute_of_band": 0.24134770264301414
+    },
+    {
+      "from_min": 4,
+      "to_min": 5,
+      "gaps": 2300814,
+      "share": 0.1309274796602143,
+      "per_minute_of_band": 0.1309274796602143
+    },
+    {
+      "from_min": 5,
+      "to_min": 7,
+      "gaps": 1683992,
+      "share": 0.09582731517104973,
+      "per_minute_of_band": 0.04791365758552486
+    },
+    {
+      "from_min": 7,
+      "to_min": 10,
+      "gaps": 919551,
+      "share": 0.05232691336589126,
+      "per_minute_of_band": 0.017442304455297087
+    },
+    {
+      "from_min": 10,
+      "to_min": 15,
+      "gaps": 504535,
+      "share": 0.02871048939652063,
+      "per_minute_of_band": 0.005742097879304126
+    },
+    {
+      "from_min": 15,
+      "to_min": 20,
+      "gaps": 203729,
+      "share": 0.01159316854978099,
+      "per_minute_of_band": 0.002318633709956198
+    },
+    {
+      "from_min": 20,
+      "to_min": 25,
+      "gaps": 116240,
+      "share": 0.00661461997175926,
+      "per_minute_of_band": 0.001322923994351852
+    },
+    {
+      "from_min": 25,
+      "to_min": 30,
+      "gaps": 79526,
+      "share": 0.00452541524323922,
+      "per_minute_of_band": 0.000905083048647844
+    },
+    {
+      "from_min": 30,
+      "to_min": 40,
+      "gaps": 108946,
+      "share": 0.006199555982822473,
+      "per_minute_of_band": 0.0006199555982822474
+    },
+    {
+      "from_min": 40,
+      "to_min": 50,
+      "gaps": 76647,
+      "share": 0.004361586174943496,
+      "per_minute_of_band": 0.0004361586174943496
+    },
+    {
+      "from_min": 50,
+      "to_min": 60,
+      "gaps": 60530,
+      "share": 0.0034444506786870956,
+      "per_minute_of_band": 0.00034444506786870954
+    },
+    {
+      "from_min": 60,
+      "to_min": 90,
+      "gaps": 133111,
+      "share": 0.007574661726263307,
+      "per_minute_of_band": 0.0002524887242087769
+    },
+    {
+      "from_min": 90,
+      "to_min": 120,
+      "gaps": 84852,
+      "share": 0.00482849048385854,
+      "per_minute_of_band": 0.0001609496827952847
+    },
+    {
+      "from_min": 120,
+      "to_min": 240,
+      "gaps": 182394,
+      "share": 0.0103791035368983,
+      "per_minute_of_band": 8.649252947415251e-05
+    },
+    {
+      "from_min": 240,
+      "to_min": 480,
+      "gaps": 151372,
+      "share": 0.008613801224751744,
+      "per_minute_of_band": 3.58908384364656e-05
+    },
+    {
+      "from_min": 480,
+      "to_min": 1440,
+      "gaps": 314902,
+      "share": 0.017919451637533848,
+      "per_minute_of_band": 1.8666095455764424e-05
+    },
+    {
+      "from_min": 1440,
+      "to_min": null,
+      "gaps": 96305,
+      "share": 0.005480221751378833,
+      "per_minute_of_band": null
+    }
+  ],
+  "cuts_by_threshold_minutes": {
+    "10": 2109265,
+    "15": 1607191,
+    "20": 1404101,
+    "30": 1208693,
+    "45": 1059205,
+    "60": 962743,
+    "90": 829760,
+    "120": 744925
+  },
+  "between_15_and_60_min_share": 0.036672217924641363
+}

@@ -31,10 +31,10 @@ Daily dumps of 22 November to 7 December 2026: 285 million plays from 51,330 use
 | Window | 22 Nov to 6 Dec 2026 (UTC), 24.9 million plays after removing exact duplicate rows |
 | Plays with a song id | 18.7 million (75%); 17.6 million once plays repeated at the same user, time and song id are dropped, which is what the session builder does |
 | Vocabulary | the 100,000 most-played songs in the training period |
-| Sessions | 30-minute gap, 2 to 50 plays; median length 5 |
+| Sessions | 30-minute gap (checked against the real gaps, below), 2 to 50 plays; median length 5 |
 | Train | sessions starting before 4 Dec: 573,188 sessions, 5.7 million plays, 43,437 users |
 | Test | sessions starting 4 to 6 Dec: 131,571 sessions; scores use a random 20,000 of them |
-| Repeats | kept; 19% of test targets already appeared earlier in the same session |
+| Repeats | kept, and counted as correct (settled below); 19% of test targets already appeared earlier in the same session |
 
 | Model | Hit rate at 20 | 95% interval | MRR at 20 | 95% interval |
 |---|---|---|---|---|
@@ -508,8 +508,40 @@ Checked against the dumps of November and December 2026; the official documentat
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |
 | `src/upnext/synth.py` | fake listens in the real format |
 
-## Decisions still open
+## Decisions settled
 
-- **Repeats:** replays currently count as correct predictions. `--collapse-repeats` removes immediate replays. Choose one and state it.
-- **Session gap:** 30 minutes is a convention, not a fact. Check the gap distribution on real data.
-- **Slice:** the first pass covers eight slices. Choose which one or two the write-up is built around; the seen/unseen pair split is the strongest so far.
+Settled on 12 December 2026, after every prediction had been scored, so none of them changes a reported number. Each stays as the study already ran it; the evidence is why.
+
+- **Repeats: replays count as correct.** A replay is a real next play, and a service should be able to offer one, so the evaluation keeps them. Every prediction was fixed and scored with them in. Of the test answers, 19.2% replay a song from earlier in the same sitting, and 8.7% replay the song just before (the plays `--collapse-repeats` would remove). The replay-free view is the "answer already played this sitting: no" slice, on the 111,571 untouched sittings (`reports/slices_fresh_*.json`):
+
+  | Answers new to the sitting (787,926) | Hit@20 | Minus Markov (paired) |
+  |---|---|---|
+  | Markov | 0.280 | |
+  | GRU, tuned | 0.261 | −0.019 (−0.020 to −0.018) |
+  | Transformer, 3 seeds | 0.291 to 0.294 | **+0.011 to +0.014**, every interval above zero |
+  | Markov + transformer blend, 3 seeds | 0.302 to 0.303 | +0.022 to +0.023 |
+
+  - **Without replays every verdict holds, and the transformer's lead roughly doubles** (about +0.006 overall on these sittings). Replays favour Markov: on them the transformer trails by 0.013 and the GRU by 0.097.
+  - So counting replays understates the transformer's lead, not the reverse.
+  - `--collapse-repeats` stays available but unused; it would need every model retrained.
+
+- **Session gap: 30 minutes.** The gaps between one user's consecutive plays, over the study's window, with the plays the session builder uses (17.6 million gaps; `scripts/measure_session_gaps.py`, `reports/session_gaps.json`):
+  - **Most gaps are one song long.** The median is 3.6 minutes, half fall between 2.5 and 5.2, and 90% are under 12.9 minutes; 3 to 4 minutes alone holds 24%.
+  - **The curve falls steeply until about 20 minutes and then flattens into a long tail.** As a share of gaps per minute of gap length: 24% at 3 to 4 minutes, 0.57% at 10 to 15, 0.13% at 20 to 25, 0.09% at 25 to 30, 0.06% at 30 to 40 and 0.03% at 50 to 60. There is no dip to cut at, so any threshold in the flat part is a convention; 30 minutes is a common one in session-based work and sits well inside the flat part.
+  - **It decides few gaps.** 93.1% of gaps are under 30 minutes and only 3.7% lie between 15 and 60. Moving the cut changes the number of sittings more: 15 minutes would make 33% more cuts and 60 minutes 20% fewer.
+  - **Not tested:** the results were not rerun at another threshold, which would need new sittings and retrained models. This is a limitation, not a finding.
+
+- **Slices for the write-up: seen versus unseen pairs, then songs heard so far.** Both were predicted before the untouched sittings were scored and both held there, in all three seeds (111,571 sittings; ranges are across seeds):
+
+  | Slice | Questions | Transformer minus Markov | GRU minus Markov | Blend minus Markov |
+  |---|---|---|---|---|
+  | Pair never seen in training | 531,083 | **+0.057 to +0.058** (Markov scores 0) | +0.030 | +0.028 to +0.039 |
+  | Pair seen in training | 444,130 | **−0.073 to −0.064** | −0.153 | +0.023 to +0.042 |
+  | 1 song heard so far | 111,571 | −0.009 to −0.007 | −0.043 | +0.012 to +0.013 |
+  | 2 to 4 | 227,123 | +0.010 to +0.013 | −0.027 | +0.027 to +0.028 |
+  | 5 to 9 | 214,158 | +0.016 to +0.018 | −0.020 | +0.032 to +0.033 |
+  | 10 or more | 422,361 | **+0.017 to +0.021** | −0.015 | +0.032 to +0.034 |
+
+  - **The pair split is the largest effect in the study, and it reverses sign.** It is also why the blend wins: Markov owns the seen pairs and the transformer is the only system that scores on unseen ones.
+  - **History length shows the transformer gaining as it hears more,** from slightly behind Markov after one song to clearly ahead after ten.
+  - **The other slices go to an appendix:** answer popularity, listener taste, sitting length (which largely repeats history length), whether the listener played the answer in training, the listener's number of training sittings, and replays (above). Their transformer-minus-Markov gaps are smaller (at most 0.025), and two are level with Markov: answers ranked below 10,000 (−0.002 to +0.001) and the middle third of listener taste (+0.000 to +0.003).
