@@ -73,8 +73,8 @@ LIMITATIONS = (
     "Requiring a matched recording identifier and capping the catalogue keeps about 28% of plays, so the scores "
     "describe popular, well-catalogued music. The test period is three days, and repeat plays make up 19% of "
     "test targets. Three seeds (a spread of about 0.003) are too few for an interval on seed variation. "
-    "The blend's MRR against Markov changes sign with its tuned weight. A local demo serves the open blend for "
-    "any song heard in training; nothing was tested with listeners."
+    "The blend's MRR against Markov changes sign with its tuned weight. A public demo "
+    "(huggingface.co/spaces/adhdrsh/upnext) shows the systems; none was tested on listeners."
 )
 KEYWORDS = ("session-based recommendation, next-item prediction, music recommendation, GRU4Rec, SASRec, "
             "Markov models, offline evaluation, ListenBrainz")
