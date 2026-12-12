@@ -120,7 +120,8 @@
       <button class="act" id="load">Load</button>
     </div>
     <div class="msg" id="replaymsg">Each row asks: after the songs so far, where did each system rank the song that really came next?
-      A dash means it was not in the top 20. Click a row to see each system's top 5.</div>
+      A dash means it was not in the top 20. Click a row to see each system's top 5.
+      <span id="expect">Expect mostly dashes: even the best system has the real next song in its top 20 only about 4 times in 10.</span></div>
     <div id="replayout"></div>
   </section>
 
@@ -275,6 +276,8 @@ api("/health").then((h) => {
   if (h.scores) {
     for (const [sys, v] of Object.entries(h.scores)) $(`s-${sys}`).textContent = (100 * v).toFixed(1) + "%";
     $("measured").textContent = h.scores_note;
+    const best = Math.max(...Object.values(h.scores));
+    $("expect").textContent = `Expect mostly dashes: even the best system has the real next song in its top 20 only about ${Math.round(10 * best)} times in 10.`;
   }
   if (h.transformer_songs) $("scope").textContent = `every one of those ${h.songs.toLocaleString()} songs can be recommended: ` +
     `the blend is Markov over all of them with the transformer over the ${h.transformer_songs.toLocaleString()} played 5 or more times`;
