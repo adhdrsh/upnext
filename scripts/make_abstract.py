@@ -36,12 +36,11 @@ ABSTRACT = [
     "Next-item recommendation predicts what a person will play next from their recent activity. Published "
     "evaluations have repeatedly found that neural sequence models fail to beat simple counting and "
     "neighbourhood methods once both are scored fairly. This project tests that claim on ListenBrainz, an "
-    "openly licensed (CC0) music listening log little used in recommendation research. From 285 million plays "
+    "openly licensed (CC0) music listening log. From 285 million plays "
     "by 51,330 users, it takes 15 days (22 November to 6 December 2026; 24.9 million plays), keeps the 100,000 "
     "most-played recordings and cuts each user's stream into sessions at 30-minute gaps. Sessions starting "
     "before 4 December train the models; the last three days are held out for testing. Models are scored by "
-    "hit rate and mean reciprocal rank (MRR) at 20, with bootstrap intervals resampled by session and paired "
-    "intervals for differences.",
+    "hit rate and mean reciprocal rank (MRR) at 20, with paired bootstrap intervals by session.",
 
     "A first-order Markov model, which looks only at the previous song, reaches a hit rate of 0.337. A tuned GRU "
     "stays below it (paired difference -0.030, interval -0.032 to -0.027). A SASRec-style transformer passes "
@@ -51,7 +50,10 @@ ABSTRACT = [
     "of transitions never seen in training, where Markov scores zero, and its lead grows with how much of the "
     "session it has seen. Scored once more on 111,571 test sessions no earlier decision had seen, all fifteen "
     "predictions fixed in advance held. Standing in an artist's top song for a song outside the catalogue "
-    "lowered every system (blend -0.012). The published finding holds for the GRU but, narrowly, not for the transformer.",
+    "lowered every system (blend -0.012). Opened to all 2.1 million songs heard in training, Markov blended "
+    "with a transformer over the 425,461 played five times or more scores 0.307 against Markov's 0.287 "
+    "(+0.021), as predicted. "
+    "The published finding holds for the GRU but, narrowly, not for the transformer.",
 ]
 
 ROWS = [
@@ -70,9 +72,9 @@ TABLE_NOTE = ("Same 20,000 test sessions (4 to 6 December 2026) for every model.
 LIMITATIONS = (
     "Requiring a matched recording identifier and capping the catalogue keeps about 28% of plays, so the scores "
     "describe popular, well-catalogued music. The test period is three days, and repeat plays make up 19% of "
-    "test targets. Three seeds show a spread of about 0.003 in hit rate but are too few for an interval on it. "
-    "The blend's MRR against Markov changes sign with its tuned weight. A local demo serves the frozen systems; "
-    "nothing was tested with listeners."
+    "test targets. Three seeds (a spread of about 0.003) are too few for an interval on seed variation. "
+    "The blend's MRR against Markov changes sign with its tuned weight. A local demo serves the open blend for "
+    "any song heard in training; nothing was tested with listeners."
 )
 KEYWORDS = ("session-based recommendation, next-item prediction, music recommendation, GRU4Rec, SASRec, "
             "Markov models, offline evaluation, ListenBrainz")
@@ -93,7 +95,7 @@ def build(out: Path = OUT) -> int:
     story = [
         Paragraph("Do Sequence Models Beat Simple Baselines at Predicting the Next Song?", title), Spacer(1, 3),
         Paragraph("An evaluation on ListenBrainz listening logs", subtitle), Spacer(1, 2),
-        Paragraph("Project abstract · work in progress · December 2026", meta), Spacer(1, 6),
+        Paragraph("Project abstract · work in progress · December 2026", meta), Spacer(1, 3),
         HRFlowable(width="100%", thickness=0.6, color=colors.Color(0.6, 0.6, 0.6)),
         Paragraph("Abstract", heading), *[Paragraph(p, body) for p in ABSTRACT],
         Paragraph("Results to date", heading), table, Paragraph(TABLE_NOTE, note),
