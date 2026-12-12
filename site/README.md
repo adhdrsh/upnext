@@ -16,4 +16,4 @@ Three systems guess the next song from the songs played so far in a listening si
 - **A transformer:** a SASRec-style model over the 425,461 songs played five times or more.
 - **The blend of the two:** the best of the three on held-out test days (hit rate at 20: 0.307, against 0.287 for Markov and 0.250 for the transformer).
 
-This is a static copy. Its answers were precomputed by the real systems for a few hundred starting songs, each followed by any song recommended after it, plus a set of real test sittings to replay step by step.
+This is a static copy. Its answers were precomputed by the real systems for 9,919 starting songs, each followed by any song recommended after it, plus a set of real test sittings to replay step by step.

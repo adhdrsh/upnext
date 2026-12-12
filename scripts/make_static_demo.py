@@ -1,7 +1,7 @@
 """Precompute the open demo's answers, for a static copy of the demo page that needs no server.
 
 The page is the same demo.html; site/static_api.js answers its requests from the files written here:
-  - starting songs: popular ones (at most 3 per artist) and some rarer ones from beyond the 100,000;
+  - starting songs: the most played ones (at most PER_ARTIST per artist) and some rarer ones from beyond the 100,000;
   - for each, the three systems' top 10 after that song, and after that song followed by any
     song a system recommended (two-song sittings);
   - full replays of test sittings, picked at random as the live demo picks them.
@@ -25,6 +25,7 @@ from upnext.serve import SYSTEMS
 from upnext.serve_open import OpenRecommender
 
 K = 10
+PER_ARTIST = 10  # so a few artists do not fill the list
 P = Path("data/processed")
 
 
@@ -43,6 +44,8 @@ def answers(rec: OpenRecommender, history: list) -> dict:
                        "results": [[r["recording_id"], r["p_markov"], r["p_model"], r["seen_pair"]] for r in rows]}
         for r in rows:
             SONGS[r["recording_id"]] = [r["track"], r["artist"], r["plays"]]
+    for s in rec.describe(history):  # the page names the sitting's own songs too
+        SONGS[s["recording_id"]] = [s["track"], s["artist"], s["plays"]]
     return out
 
 
@@ -50,15 +53,16 @@ SONGS: dict = {}
 
 
 def starting_songs(rec: OpenRecommender, popular: int, rare: int, seed: int) -> list:
-    """Open indices: the most played songs with at most 3 per artist, then rarer songs that some song followed."""
+    """Open indices: the most played songs with at most PER_ARTIST per artist, then rarer songs that some song followed."""
     rng = np.random.default_rng(seed)
     names = pd.read_parquet(P / "names/recordings.parquet", columns=["item", "artist"])
     vocab = pd.read_parquet(P / "sessions_open/vocab.parquet", columns=["idx", "item"])
     v = vocab.merge(names, on="item").sort_values("idx")
-    top = v[v["idx"] < 20_000]
+    top = v[v["idx"] < 100_000]
     shown_first = [int(i) for i in rec._popular(K)]  # the page opens on these, and each can be clicked
-    rest = top[top.groupby("artist").cumcount() < 3]["idx"]
-    picked = shown_first + [int(i) for i in rest if i not in shown_first][:popular - len(shown_first)]
+    rest = top[top.groupby("artist").cumcount() < PER_ARTIST]["idx"]
+    shown = set(shown_first)
+    picked = shown_first + [int(i) for i in rest if i not in shown][:popular - len(shown_first)]
     for lo, hi, n in ((100_000, rec.model_songs, rare // 2), (rec.model_songs, rec.size, rare - rare // 2)):
         pool = rng.permutation(np.arange(lo, hi))
         took = 0
@@ -73,8 +77,8 @@ def starting_songs(rec: OpenRecommender, popular: int, rare: int, seed: int) -> 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--popular", type=int, default=240)
-    ap.add_argument("--rare", type=int, default=60)
+    ap.add_argument("--popular", type=int, default=9_500)
+    ap.add_argument("--rare", type=int, default=500)
     ap.add_argument("--replays", type=int, default=150)
     ap.add_argument("--check", type=int, default=30, help="histories compared against recommend() itself")
     ap.add_argument("--out", type=Path, default=Path("dist/static"))
@@ -111,7 +115,7 @@ def main() -> None:
         (args.out / f"data/start/{rid[a]}.json").write_text(json.dumps({"songs": SONGS, "after": tree},
                                                                         separators=(",", ":")))
         by_rid[rid[a]] = n
-        if n % 25 == 0:
+        if n % 500 == 0:
             print(f"{n}/{len(starts)} starting songs, {time.time() - t0:.0f} s", flush=True)
 
     SONGS.clear()
@@ -125,7 +129,9 @@ def main() -> None:
 
     health = rec.health()
     health.update(status="ok", systems=list(SYSTEMS), blend_weight=rec.weight)
-    meta = {"health": health, "starts": start_rows, "popular": {"songs": SONGS, "after": {"": popular}},
+    # The search list is its own file, loaded only when someone searches, so the page opens fast.
+    (args.out / "data/starts.json").write_text(json.dumps(start_rows, separators=(",", ":")))
+    meta = {"health": health, "start_count": len(start_rows), "popular": {"songs": SONGS, "after": {"": popular}},
             "replays": replays, "of": len(rec.test), "checked": checked}
     (args.out / "data/meta.json").write_text(json.dumps(meta, separators=(",", ":")))
 

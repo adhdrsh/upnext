@@ -29,16 +29,13 @@ window.staticApi = (() => {
     try { file = await load(`start/${history[0]}.json`); } catch (e) { throw new Error(TWO_DEEP); }
     const key = history.length === 1 ? "" : history[1];
     if (!(key in file.after)) throw new Error(TWO_DEEP);
-    // songs named in this sitting's history must have names too: the first song is in meta's list
-    const m = await meta;
-    for (const s of m.starts) if (s[0] === history[0]) file.songs[s[0]] = file.songs[s[0]] || [s[1], s[2], s[3]];
     return response(file, key, history, system);
   }
 
   async function songs(q, limit) {
     q = q.trim().toLowerCase();
     if (!q) return [];
-    return (await meta).starts.filter(([, track, artist]) => `${track} ${artist}`.toLowerCase().includes(q))
+    return (await load("starts.json")).filter(([, track, artist]) => `${track} ${artist}`.toLowerCase().includes(q))
       .slice(0, limit).map(([id, track, artist, plays]) => ({recording_id: id, track, artist, plays, recommendable: true}));
   }
 
@@ -57,11 +54,11 @@ window.staticApi = (() => {
     const m = await meta;
     const note = document.createElement("p");
     note.className = "note";
-    note.innerHTML = `<b>Static copy:</b> answers are precomputed by the real systems for ${m.starts.length} starting songs, ` +
+    note.innerHTML = `<b>Static copy:</b> answers are precomputed by the real systems for ${m.start_count.toLocaleString()} starting songs, ` +
       `each followed by any song recommended after it, and for ${m.replays.length} test sittings. ` +
       `The live version, which takes any of the 2.1 million songs, runs from the project's code.`;
     document.querySelector(".tabs").before(note);
-    document.getElementById("q").placeholder = `Search ${m.starts.length} starting songs by song or artist`;
+    document.getElementById("q").placeholder = `Search ${m.start_count.toLocaleString()} starting songs by song or artist`;
     const footer = document.querySelector("footer");
     footer.innerHTML = footer.innerHTML.replace(/ API docs at .*$/s, "")
       .replace(/Search covers every recording heard\s+from/, "The systems learned from every recording heard from");

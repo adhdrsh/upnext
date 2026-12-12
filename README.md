@@ -65,7 +65,7 @@ The hybrid beats Markov by 0.021, with a paired interval of +0.020 to +0.022. Th
 
 ## Try the demo
 
-**[Online](https://huggingface.co/spaces/adhdrsh/upnext):** a static copy whose answers were precomputed by the real systems, for 300 starting songs, each followed by any song recommended after it, and for 150 test sittings to replay step by step. `scripts/make_static_demo.py` rebuilds it.
+**[Online](https://huggingface.co/spaces/adhdrsh/upnext):** a static copy whose answers were precomputed by the real systems, for 9,919 starting songs (mostly the most played, together 29% of all plays), each followed by any song recommended after it, and for 150 test sittings to replay step by step. `scripts/make_static_demo.py` rebuilds it.
 
 **Locally**, the full version takes any song heard in training, by name or by id, and builds sittings of any length.
 
