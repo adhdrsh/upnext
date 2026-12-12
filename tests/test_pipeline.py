@@ -766,3 +766,45 @@ def test_open_hybrid_parts_are_the_blend_candidates(tmp_path):
             "top_ids": np.stack([np.pad(x[0], (0, 5 - len(x[0])), constant_values=-1) for x in parts])}
     r = transformer_alone(flat, table.top_, k=5)
     assert r["questions"] == 4 and r["questions_with_no_usable_history"] == 1
+
+
+def test_hybrid_candidates_rank_as_a_direct_blend(tmp_path):
+    torch = pytest.importorskip("torch")
+    from upnext.baselines import _pad
+    from upnext.markov_table import MarkovTable, build
+    from upnext.open_hybrid import Candidates, all_parts
+    from upnext.sasrec import SASRecRecommender
+
+    rng = np.random.default_rng(0)
+    train = [rng.integers(0, 30, rng.integers(2, 12)) for _ in range(200)]
+    rows = [(i, p, int(x)) for i, s in enumerate(train) for p, x in enumerate(s)]
+    (tmp_path / "s").mkdir()
+    pd.DataFrame(rows, columns=["session_id", "pos", "item_idx"]).to_parquet(tmp_path / "s" / "train.parquet")
+    build(tmp_path / "s", tmp_path / "m")
+    table = MarkovTable(tmp_path / "m", keep=100)
+    torch.manual_seed(0)
+    model = SASRecRecommender(16, device="cpu", num_items=20, layers=1, heads=2)
+    model.num_items_ = 20
+    model.model_ = model._build_model().eval()
+    to_model = np.where(np.arange(30) < 20, np.arange(30), -1)  # songs 20..29: Markov only
+    sittings = [rng.integers(0, 30, rng.integers(2, 10)) for _ in range(40)]
+    parts = all_parts(model, sittings, to_model, table, log_every=0)
+    cands = Candidates(parts, sittings, table, k=5)
+    f_start = np.concatenate([[0], np.cumsum(parts["f_count"])])
+    last = np.concatenate([s[:-1] for s in sittings])
+    for w in (0.0, 0.3, 0.9):
+        rr = cands.rr(w)
+        for q in range(len(rr)):
+            keep = parts["top_ids"][q] >= 0
+            t_ids, t_p = parts["top_ids"][q][keep].astype(np.int64), parts["top_p"][q][keep].astype(float)
+            f, c = table.followers(int(last[q]))
+            share = c / max(table.followed_[last[q]], 1)
+            f_p = parts["f_p"][f_start[q]:f_start[q + 1]].astype(float)
+            m = dict(zip(f.tolist(), share))
+            extra = ~np.isin(f, t_ids)
+            ids = np.concatenate([t_ids, f[extra]])
+            score = w * np.concatenate([[m.get(int(b), 0.0) for b in t_ids], share[extra]]) \
+                + (1 - w) * np.concatenate([t_p, f_p[extra]])
+            top = _pad(ids[np.argsort(-score, kind="stable")[:5]], table.top_, 5)
+            where = np.flatnonzero(top == parts["answer"][q])
+            assert rr[q] == (1 / (where[0] + 1) if where.size else 0.0), (w, q)

@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 8 done** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 8 done; step 9 tuned, test predictions written** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -184,6 +184,28 @@ This is a new task with a larger answer space, so its numbers are reported separ
    - the hybrid beats the uncapped Markov on hit rate;
    - the hybrid beats today's 100,000-song blend on the open task;
    - the share of the hybrid's hits that fall outside the 100,000, with an expected range taken from validation.
+   - *Built and tuned* (`src/upnext/open_hybrid.py` `Candidates`, `scripts/score_open_hybrid.py`). The saved transformer parts are rebuilt into each question's candidates in `blend.Blend`'s order: the transformer's top 100, then the last song's Markov followers (top 100) it did not list, about 120 per question. Markov's share is (times the candidate followed the last song) / (times anything did). With no usable history there are no transformer candidates, and short lists are filled with the most played songs, as Markov alone does. Ranks for every weight come from one vectorised pass. Checks:
+     - at weight 0 it gives exactly the transformer's own top 20, and with no history exactly Markov alone;
+     - on 3,000 random validation questions at weights 0.1, 0.3 and 0.7 it matches a direct per-question blend with no mismatches;
+     - a unit test does the same on synthetic data with songs the transformer does not know (30 tests pass).
+   - **Validation** (5,000 sittings, 62,113 questions; Markov counted without them; `reports/open_hybrid_val.json`). Hit@20 by weight is flat between 0.15 and 0.35 (0.343 to 0.344) and peaks at **0.25**, which is chosen. Weight 0 is 0.301 and weight 1 is 0.339.
+
+     | System | Hit@20 | MRR@20 |
+     |---|---|---|
+     | Hybrid, weight 0.25 | **0.344** (0.334 to 0.355) | 0.236 |
+     | Markov over every song | 0.323 (0.313 to 0.334) | 0.239 |
+     | Hybrid − Markov, paired | **+0.021** (+0.019 to +0.024) | −0.003 (−0.005 to −0.001) |
+
+     - By where the answer falls, hybrid against Markov: 0.431 against 0.398 in the top 100,000; 0.363 against 0.341 from 100,001 to 425,461; 0.119 against 0.121 beyond, where only Markov can name songs.
+     - 30.8% of the hybrid's hits are outside the 100,000 (28.6% to 32.9%), and 6.3% outside the 425,461. Markov's are 31.5% and 6.8%.
+     - It hits 1,790 questions Markov misses and misses 292 Markov hits.
+     - The weight is chosen on hit rate, as everywhere in the study. MRR is best at higher weights (0.246 at 0.80 to 0.85, where hit@20 is still 0.341), so at 0.25 the hybrid finds more answers but ranks Markov's slightly lower.
+   - **Predictions for the one test run, fixed before it** (the 20,000-sitting open test sample, seed 0, weight 0.25, Markov over all open training sittings; `scripts/score_open_hybrid.py --split test`). Validation sittings come from the training period and also chose the transformer's best epoch, so test scores are expected to be lower throughout (Markov over every song: 0.323 on validation, 0.287 on test).
+     1. **The hybrid beats Markov over every song on hit@20:** the paired difference is above 0, with its 95% interval above 0. Expected size +0.008 to +0.030.
+     2. **The hybrid beats today's 100,000-song blend on the open task** (0.199, step 6): hybrid hit@20 between 0.29 and 0.32, its interval clear of 0.199's.
+     3. **Between 25% and 32% of the hybrid's hits fall outside the 100,000.** Validation gives 30.8% (28.6% to 32.9%). Validation's per-band hit rates applied to the test sample's answer mix (59.9% / 22.2% / 17.9%, step 6; validation's is 57.1% / 24.0% / 18.8%) give 28.3%, so the range is moved down.
+     4. **On MRR the hybrid does not beat Markov:** the paired MRR difference's interval includes 0 or lies below it.
+     5. **Beyond the 425,461 the hybrid stays within 0.01 of Markov's hit rate,** and among the top 100,000 it is above Markov.
 10. **Choose and serve.** Pick the system for the service on validation, check that it ranks as its evaluation code did (as `check_serve.py` does), measure it (as `measure_api.py` does), and write it up in the README.
 
 ## Storage and memory

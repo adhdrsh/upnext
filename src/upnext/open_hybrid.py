@@ -139,7 +139,7 @@ def sitting_parts(model, s: np.ndarray, to_model: np.ndarray, table, top: int = 
     upto = min(int(n_before[1:].max()), MAX_HISTORY) if len(s) > 1 else 0
     if upto > 0:
         first = probs_after(seq[:upto])
-        best = first.topk(top, dim=-1)  # one call for every early question
+        best = first.topk(min(top, first.shape[-1]), dim=-1)  # one call for every early question
         first_ids, first_p = best.indices.cpu().numpy().astype(np.int32), best.values.float().cpu().numpy()
     out = []
     for q in range(1, len(s)):
@@ -152,7 +152,7 @@ def sitting_parts(model, s: np.ndarray, to_model: np.ndarray, table, top: int = 
             p, t_ids, t_p = first[c - 1], first_ids[c - 1], first_p[c - 1]
         else:
             p = probs_after(seq[c - MAX_HISTORY:c])[-1]
-            best = p.topk(top)
+            best = p.topk(min(top, p.shape[-1]))
             t_ids, t_p = best.indices.cpu().numpy().astype(np.int32), best.values.float().cpu().numpy()
         inside = f_ids[f_ids < p.shape[0]]
         f_p = np.zeros(len(f_ids), np.float32)
@@ -259,3 +259,113 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---- the hybrid blend (step 9, laptop) -----------------------------------------------------------
+
+class Candidates:
+    """Every question's blend candidates, flattened: built once, then ranked for any weight.
+
+    Per question, as blend.Blend.parts orders them: the transformer's top 100, then the Markov
+    followers of the last song it did not list. Markov's share of a candidate is (times it followed
+    the last song) / (times anything did), 0 outside the last song's top 100 followers; the
+    transformer's probability is 0 outside its vocabulary. With no usable history there are no
+    transformer candidates, and with fewer than k candidates the list is filled with the most played
+    songs, as Markov alone does.
+    """
+
+    def __init__(self, parts: Dict[str, np.ndarray], sittings: Sequence[np.ndarray], table, k: int = 20):
+        self.k = k
+        n = len(parts["answer"])
+        last = np.concatenate([s[:-1] for s in sittings]).astype(np.int64)
+        answers = np.concatenate([s[1:] for s in sittings]).astype(np.int64)
+        if not np.array_equal(answers, parts["answer"]):
+            raise ValueError("the parts do not belong to these sittings")
+        f_start = np.concatenate([[0], np.cumsum(parts["f_count"])])
+        q_of, ids, p_t, p_m, pad_rr = [], [], [], [], np.zeros(n)
+        for q in range(n):
+            t_ids, t_p = parts["top_ids"][q], parts["top_p"][q]
+            keep = t_ids >= 0
+            t_ids, t_p = t_ids[keep].astype(np.int64), t_p[keep]
+            f_ids = parts["f_ids"][f_start[q]:f_start[q + 1]].astype(np.int64)
+            f_p = parts["f_p"][f_start[q]:f_start[q + 1]]
+            followers, counts = table.followers(int(last[q]))
+            if not np.array_equal(followers[:len(f_ids)], f_ids):
+                raise ValueError(f"question {q}: the saved followers are not this table's")
+            share = counts[:len(f_ids)] / max(int(table.followed_[last[q]]), 1)
+            m_for_t = np.zeros(len(t_ids))
+            if len(f_ids):
+                where = {int(b): i for i, b in enumerate(f_ids)}
+                hit = [where.get(int(b), -1) for b in t_ids]
+                m_for_t = np.array([share[i] if i >= 0 else 0.0 for i in hit])
+            extra = ~np.isin(f_ids, t_ids)
+            c_ids = np.concatenate([t_ids, f_ids[extra]])
+            q_of.append(np.full(len(c_ids), q, np.int32))
+            ids.append(c_ids)
+            p_t.append(np.concatenate([t_p, f_p[extra]]))
+            p_m.append(np.concatenate([m_for_t, share[extra]]))
+            if len(c_ids) < k and answers[q] not in c_ids:
+                seen, pos = set(c_ids.tolist()), len(c_ids)
+                for song in table.top_.tolist():
+                    if song in seen:
+                        continue
+                    pos += 1
+                    if pos > k:
+                        break
+                    if song == answers[q]:
+                        pad_rr[q] = 1.0 / pos
+                        break
+        self.q_of = np.concatenate(q_of)
+        self.ids = np.concatenate(ids)
+        self.p_t = np.concatenate(p_t).astype(np.float64)
+        self.p_m = np.concatenate(p_m).astype(np.float64)
+        self.n, self.answers, self.pad_rr = n, answers, pad_rr
+        self.sitting = parts["sitting"].astype(np.int64)
+        self.used = parts["used"]
+        self.slot = np.arange(len(self.ids)) - np.concatenate([[0], np.cumsum(np.bincount(self.q_of, minlength=n))])[self.q_of]
+        is_answer = self.ids == answers[self.q_of]
+        self.answer_slot = np.full(n, -1)
+        self.answer_slot[self.q_of[is_answer]] = self.slot[is_answer]
+
+    def rr(self, weight: float) -> np.ndarray:
+        """Reciprocal rank of the answer at every question (0 if outside the top k)."""
+        score = weight * self.p_m + (1.0 - weight) * self.p_t
+        a_slot = self.answer_slot
+        has = a_slot >= 0
+        a_score = np.full(self.n, np.inf)
+        idx = np.flatnonzero(self.ids == self.answers[self.q_of])
+        a_score[self.q_of[idx]] = score[idx]
+        s_a = a_score[self.q_of]
+        ahead = (score > s_a) | ((score == s_a) & (self.slot < a_slot[self.q_of]))  # stable order breaks ties
+        rank = np.bincount(self.q_of, weights=ahead, minlength=self.n) + 1
+        out = np.where(has & (rank <= self.k), 1.0 / rank, 0.0)
+        return np.where(has, out, self.pad_rr)
+
+    def per_sitting(self, rr: np.ndarray):
+        n = np.bincount(self.sitting)
+        return np.bincount(self.sitting, weights=rr > 0) / n, np.bincount(self.sitting, weights=rr) / n
+
+
+def markov_alone_rr(sittings: Sequence[np.ndarray], table, k: int = 20) -> np.ndarray:
+    out = []
+    for s in sittings:
+        for q in range(1, len(s)):
+            recs = table.recommend(s[:q], k)
+            where = np.flatnonzero(recs == s[q])
+            out.append(1.0 / (where[0] + 1) if where.size else 0.0)
+    return np.array(out)
+
+
+BANDS = (("top_100k", 0, 100_000), ("100k_to_425k", 100_000, TRANSFORMER), ("beyond_425k", TRANSFORMER, None))
+
+
+def band_hits(answers: np.ndarray, rr: np.ndarray) -> Dict:
+    out = {}
+    for name, lo, hi in BANDS:
+        m = (answers >= lo) & ((answers < hi) if hi else True)
+        out[name] = {"questions": int(m.sum()), "hit": float((rr[m] > 0).mean())}
+    hits = answers[rr > 0]
+    out["hits"] = int(len(hits))
+    out["hits_outside_100k"] = float(np.mean(hits >= 100_000))
+    out["hits_outside_425k"] = float(np.mean(hits >= TRANSFORMER))
+    return out
