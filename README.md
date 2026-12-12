@@ -2,6 +2,8 @@
 
 Can a neural network guess the next song you'll play better than a simple lookup table?
 
+**[Try the demo](https://huggingface.co/spaces/adhdrsh/upnext)**: pick a song and see what Markov, a transformer and their blend would play next.
+
 Papers on next-item recommendation keep finding that, once everything is scored fairly, neural sequence models struggle to beat plain counting methods. upnext tests that claim on [ListenBrainz](https://listenbrainz.org), an open (CC0) log of what real people listen to. It compares a GRU and a SASRec-style transformer with simple baselines, scores them all the same way, and writes its predictions down before the final test.
 
 ## What it found
@@ -63,7 +65,9 @@ The hybrid beats Markov by 0.021, with a paired interval of +0.020 to +0.022. Th
 
 ## Try the demo
 
-A small local web app puts the systems side by side. You can build a sitting from any song heard in training, by name or by id, and see what each system would play next. You can also replay a real test sitting step by step.
+**[Online](https://huggingface.co/spaces/adhdrsh/upnext):** a static copy whose answers were precomputed by the real systems, for 300 starting songs, each followed by any song recommended after it, and for 150 test sittings to replay step by step. `scripts/make_static_demo.py` rebuilds it.
+
+**Locally**, the full version takes any song heard in training, by name or by id, and builds sittings of any length.
 
 ![Build a sitting](docs/img/demo_build.jpg)
 
@@ -119,6 +123,7 @@ The neural models were trained on a free Kaggle GPU, using the notebooks in `not
 | `src/upnext/names.py`, `resolve.py` | finding any song by id or by name |
 | `src/upnext/markov_table.py`, `open_hybrid.py` | Markov over every song, and the hybrid |
 | `src/upnext/serve_open.py`, `api.py`, `static/demo.html` | the service, the API and the demo page |
+| `site/`, `scripts/make_static_demo.py` | the online static copy of the demo |
 | `src/upnext/run_*.py`, `scripts/` | the commands behind each report, and checks that the service ranks exactly as evaluated |
 | `notebooks/` | GPU training on Kaggle |
 | `reports/` | every result as JSON, plus the one-page abstract |

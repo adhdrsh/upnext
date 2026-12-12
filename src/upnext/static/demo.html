@@ -48,6 +48,7 @@
   ol.recs { margin: 0; padding: 0; list-style: none; }
   ol.recs li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
   ol.recs li:first-child { border-top: 0; }
+  ol.recs li.add { cursor: pointer; } ol.recs li.add:hover { background: var(--bg); }
   .rk { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
   .t { font-weight: 500; } .a { color: var(--soft); }
   .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
@@ -97,7 +98,8 @@
     <div class="chips" id="chips"><span class="empty" style="padding:0">No songs yet. The lists start from the most played songs.</span></div>
     <div class="msg" id="buildmsg"></div>
     <div class="cols" id="cols"></div>
-    <p class="legend"><span class="tag seen">seen pair</span> followed the last song at least once in training: Markov's ground.
+    <p class="legend">Click a recommended song to add it to the sitting.
+      <span class="tag seen">seen pair</span> followed the last song at least once in training: Markov's ground.
       <span class="tag new">new pair</span> never did: only the transformer can propose it.
       <span class="tag replay">replay</span> already in this sitting (replays count as correct in this study).</p>
   </section>
@@ -131,6 +133,7 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 async function api(path, body) {
+  if (window.staticApi) return window.staticApi(path, body);  // the static copy (site/static_api.js)
   const r = await fetch(path, body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
   if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
   return r.json();
@@ -183,7 +186,7 @@ async function refresh() {
   const history = sitting.map((s) => s.recording_id);
   let outs;
   try { outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys}))); }
-  catch (e) { if (my === refreshNo) $("buildmsg").textContent = `Could not get recommendations: ${e.message}`; return; }
+  catch (e) { if (my === refreshNo) { $("buildmsg").textContent = `No recommendations: ${e.message}`; $("cols").replaceChildren(); } return; }
   if (my !== refreshNo) return;  // the sitting changed while waiting; a newer request will draw
   $("chips").replaceChildren(...chips(outs[0].resolution).filter(Boolean));
   const inSitting = new Set(outs[0].resolution.filter((r) => r.used).map((r) => r.song.recording_id));
@@ -192,7 +195,7 @@ async function refresh() {
     : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "") + skipped;
   $("cols").replaceChildren(...outs.map((o, j) => el("div", {class: `col ${SYSTEMS[j][0]}`},
     el("h3", {}, SYSTEMS[j][1], el("small", {}, "top 10")),
-    el("ol", {class: "recs"}, o.results.map((r) => el("li", {},
+    el("ol", {class: "recs"}, o.results.map((r) => el("li", {class: "add", title: "Add to the sitting", onclick: () => add(r)},
       el("span", {class: "rk"}, r.rank),
       el("div", {}, name(r),
         r.seen_pair === true ? el("span", {class: "tag seen"}, "seen pair") : r.seen_pair === false ? el("span", {class: "tag new"}, "new pair") : null,
@@ -237,7 +240,7 @@ async function replay(n) {
       el("tbody", {}, rows)));
 }
 
-fetch("/health").then((r) => r.json()).then((h) => {
+api("/health").then((h) => {
   $("weight").textContent = Math.round(h.blend_weight * 100);
   if (h.scores) {
     for (const [sys, v] of Object.entries(h.scores)) $(`s-${sys}`).textContent = v.toFixed(3);
