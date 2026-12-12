@@ -19,7 +19,10 @@
   .score { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
   .score b { font-size: 20px; font-variant-numeric: tabular-nums; }
   .score span { display: block; font-size: 12px; color: var(--soft); }
-  .note { font-size: 13px; color: var(--soft); margin: 0 0 24px; }
+  .caption { font-size: 13px; color: var(--soft); margin: 0 0 24px; }
+  .note { font-size: 13px; color: var(--soft); margin: 0 0 10px; max-width: 820px; }
+  .about { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .about h2 { font-size: 14px; margin: 0 0 8px; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
   .tabs button { border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--soft); cursor: pointer;
                  border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -46,14 +49,20 @@
   .col h3 small { font-weight: 400; color: var(--soft); font-size: 12px; }
   .col.markov h3 { color: var(--markov); } .col.transformer h3 { color: var(--transformer); } .col.blend h3 { color: var(--blend); }
   ol.recs { margin: 0; padding: 0; list-style: none; }
-  ol.recs li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+  ol.recs li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  ol.recs li .a { display: block; font-size: 13px; }
+  .p { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .col.markov li.only { box-shadow: inset 3px 0 var(--markov); } .col.transformer li.only { box-shadow: inset 3px 0 var(--transformer); }
+  .col.blend li.only { box-shadow: inset 3px 0 var(--blend); }
+  .tag.only { background: none; border: 1px solid currentColor; } .col.markov .tag.only { color: var(--markov); }
+  .col.transformer .tag.only { color: var(--transformer); } .col.blend .tag.only { color: var(--blend); }
   ol.recs li:first-child { border-top: 0; }
   ol.recs li.add { cursor: pointer; } ol.recs li.add:hover { background: var(--bg); }
   .rk { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
   .t { font-weight: 500; } .a { color: var(--soft); }
   .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
   .tag.seen { background: #f6e9e2; color: var(--markov); } .tag.new { background: #e4ecf5; color: var(--transformer); }
-  .tag.replay { background: #eee; color: var(--soft); }
+  .tag.again { background: #eee; color: var(--soft); }
   .tag.out { background: #eee; color: var(--soft); } .tag.matched { background: #e8f1e6; color: #3d6b35; }
   .chip.skipped { color: var(--faint); border-style: dashed; }
   .msg { font-size: 13px; color: var(--soft); margin: 4px 0 12px; }
@@ -78,12 +87,11 @@
     <b>Markov</b> looks only at the last song: what most often followed it in training.
     The <b>transformer</b> reads the whole sitting. The <b>blend</b> mixes the two (<span id="weight">30</span>% Markov).</p>
   <div class="scores" aria-label="Measured hit rate at 20">
-    <div class="score"><b id="s-markov">0.333</b><span>Markov</span></div>
-    <div class="score"><b id="s-transformer">0.339</b><span>Transformer</span></div>
-    <div class="score"><b id="s-blend">0.357</b><span>Blend</span></div>
+    <div class="score"><b id="s-markov">33.3%</b><span>Markov</span></div>
+    <div class="score"><b id="s-transformer">33.9%</b><span>Transformer</span></div>
+    <div class="score"><b id="s-blend">35.7%</b><span>Blend</span></div>
   </div>
-  <p class="note">Hit rate at 20: how often the real next song is in the top 20. <span id="measured">Measured on 111,571 test sittings
-    (4 to 6 December 2026) that no choice in the study had seen.</span> A single list below says nothing about these numbers.</p>
+  <p class="caption">How often the song that really came next was in each system's top 20, on held-out test sittings.</p>
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="build">Build a sitting</button>
@@ -98,10 +106,10 @@
     <div class="chips" id="chips"><span class="empty" style="padding:0">No songs yet. The lists start from the most played songs.</span></div>
     <div class="msg" id="buildmsg"></div>
     <div class="cols" id="cols"></div>
-    <p class="legend">Click a recommended song to add it to the sitting.
-      <span class="tag seen">seen pair</span> followed the last song at least once in training: Markov's ground.
-      <span class="tag new">new pair</span> never did: only the transformer can propose it.
-      <span class="tag replay">replay</span> already in this sitting (replays count as correct in this study).</p>
+    <p class="legend">Click a recommended song to add it to the sitting. The percentage is each system's own score for the song.
+      A coloured edge and <span class="tag only" style="color:var(--soft)">only here</span> mark a song the other two lists don't have.
+      <span class="tag new">new pairing</span> never followed the last song in training, so only the transformer can suggest it.
+      <span class="tag again">already played</span> is in this sitting already: people often play a song again, and that counts as a correct guess in this study.</p>
   </section>
 
   <section class="panel" id="replay" hidden>
@@ -114,6 +122,12 @@
     <div class="msg" id="replaymsg">Each row asks: after the songs so far, where did each system rank the song that really came next?
       A dash means it was not in the top 20. Click a row to see each system's top 5.</div>
     <div id="replayout"></div>
+  </section>
+
+  <section class="about" id="about">
+    <h2>About these numbers</h2>
+    <p class="note">Hit rate at 20: how often the real next song is in a system's top 20. <span id="measured">Measured on 111,571 test sittings
+      (4 to 6 December 2026) that no choice in the study had seen.</span> A single list on this page says nothing about these numbers.</p>
   </section>
 
   <footer>Data: ListenBrainz listening logs (CC0), 22 November to 6 December 2026. Search covers every recording heard
@@ -139,6 +153,9 @@ async function api(path, body) {
   return r.json();
 }
 const name = (s) => [el("span", {class: "t"}, s.track || "(no title)"), " ", el("span", {class: "a"}, s.artist || "")];
+const SCORE_NAME = {markov: "share that followed", transformer: "probability", blend: "mixed score"};
+const NEW_TITLE = "Never followed the last song in training: only the transformer can suggest it";
+let weight = 0.3;
 const pct = (p) => p == null ? "" : p === 0 ? "0%" : (p >= 0.001 ? (100 * p).toFixed(1) + "%" : "<0.1%");
 
 // ---- tabs
@@ -191,17 +208,29 @@ async function refresh() {
   $("chips").replaceChildren(...chips(outs[0].resolution).filter(Boolean));
   const inSitting = new Set(outs[0].resolution.filter((r) => r.used).map((r) => r.song.recording_id));
   const skipped = outs[0].dropped.length ? ` ${outs[0].dropped.length} of your songs ${outs[0].dropped.length === 1 ? "is" : "are"} outside the songs the systems know and ${outs[0].dropped.length === 1 ? "is" : "are"} skipped (hover for why).` : "";
-  $("buildmsg").textContent = (outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
+  $("buildmsg").textContent = (!history.length ? "" : outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
     : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "") + skipped;
-  $("cols").replaceChildren(...outs.map((o, j) => el("div", {class: `col ${SYSTEMS[j][0]}`},
-    el("h3", {}, SYSTEMS[j][1], el("small", {}, "top 10")),
-    el("ol", {class: "recs"}, o.results.map((r) => el("li", {class: "add", title: "Add to the sitting", onclick: () => add(r)},
-      el("span", {class: "rk"}, r.rank),
-      el("div", {}, name(r),
-        r.seen_pair === true ? el("span", {class: "tag seen"}, "seen pair") : r.seen_pair === false ? el("span", {class: "tag new"}, "new pair") : null,
-        inSitting.has(r.recording_id) ? el("span", {class: "tag replay"}, "replay") : null,
-        el("div", {class: "meta"}, r.p_model == null ? `${r.plays.toLocaleString()} plays`
-          : `Markov ${pct(r.p_markov)} · transformer ${pct(r.p_model)}`))))))));
+  const count = {};
+  outs.forEach((o) => new Set(o.results.map((r) => r.recording_id)).forEach((id) => count[id] = (count[id] || 0) + 1));
+  $("cols").replaceChildren(...outs.map((o, j) => {
+    const sys = SYSTEMS[j][0], popular = !!o.fallback && o.fallback.startsWith("popularity");
+    const own = (r) => popular ? `${r.plays.toLocaleString()} plays` : sys === "markov" ? pct(r.p_markov)
+      : r.p_model == null ? (sys === "blend" ? pct(r.p_markov) : `${r.plays.toLocaleString()} plays`)
+      : pct(sys === "transformer" ? r.p_model : weight * r.p_markov + (1 - weight) * r.p_model);
+    return el("div", {class: `col ${sys}`},
+      el("h3", {}, SYSTEMS[j][1], el("small", {}, popular ? "most played" : SCORE_NAME[sys])),
+      el("ol", {class: "recs"}, o.results.map((r) => {
+        const only = count[r.recording_id] === 1;
+        return el("li", {class: only ? "add only" : "add", title: "Add to the sitting", onclick: () => add(r)},
+          el("span", {class: "rk"}, r.rank),
+          el("div", {}, el("span", {class: "t"}, r.track || "(no title)"),
+            el("span", {class: "a"}, r.artist || "",
+              only ? el("span", {class: "tag only"}, "only here") : null,
+              r.seen_pair === false ? el("span", {class: "tag new", title: NEW_TITLE}, "new pairing") : null,
+              inSitting.has(r.recording_id) ? el("span", {class: "tag again"}, "already played") : null)),
+          el("span", {class: "p"}, own(r)));
+      })));
+  }));
 }
 
 // ---- replay a test sitting
@@ -224,8 +253,8 @@ async function replay(n) {
     rows.push(el("tr", {class: "step", onclick: () => detail.hidden = !detail.hidden},
       el("td", {}, el("div", {class: "meta"}, `after ${st.heard} song${st.heard > 1 ? "s" : ""}, last: ${prev.track || ""}`),
         name(st.answer),
-        st.answer_seen_pair ? el("span", {class: "tag seen"}, "seen pair") : el("span", {class: "tag new"}, "new pair"),
-        st.answer_is_replay ? el("span", {class: "tag replay"}, "replay") : null),
+        st.answer_seen_pair ? null : el("span", {class: "tag new", title: NEW_TITLE}, "new pairing"),
+        st.answer_is_replay ? el("span", {class: "tag again"}, "already played") : null),
       ...SYSTEMS.map(([sys]) => { const r = st.systems[sys].rank;
         return el("td", {class: `r ${r ? "hit" : "miss"}`}, r ? `#${r}` : "–"); }),
       el("td", {class: "r meta"}, "▸")), detail);
@@ -241,15 +270,15 @@ async function replay(n) {
 }
 
 api("/health").then((h) => {
-  $("weight").textContent = Math.round(h.blend_weight * 100);
+  weight = h.blend_weight;
+  $("weight").textContent = Math.round(weight * 100);
   if (h.scores) {
-    for (const [sys, v] of Object.entries(h.scores)) $(`s-${sys}`).textContent = v.toFixed(3);
+    for (const [sys, v] of Object.entries(h.scores)) $(`s-${sys}`).textContent = (100 * v).toFixed(1) + "%";
     $("measured").textContent = h.scores_note;
   }
   if (h.transformer_songs) $("scope").textContent = `every one of those ${h.songs.toLocaleString()} songs can be recommended: ` +
     `the blend is Markov over all of them with the transformer over the ${h.transformer_songs.toLocaleString()} played 5 or more times`;
-}).catch(() => {});
-refresh();
+}).catch(() => {}).finally(refresh);
 </script>
 </body>
 </html>

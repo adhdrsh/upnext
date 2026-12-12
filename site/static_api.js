@@ -56,8 +56,8 @@ window.staticApi = (() => {
     note.className = "note";
     note.innerHTML = `<b>Static copy:</b> answers are precomputed by the real systems for ${m.start_count.toLocaleString()} starting songs, ` +
       `each followed by any song recommended after it, and for ${m.replays.length} test sittings. ` +
-      `The live version, which takes any of the 2.1 million songs, runs from the project's code.`;
-    document.querySelector(".tabs").before(note);
+      `The full version, which takes any of the 2.1 million songs, runs on your own computer from the project's code.`;
+    document.getElementById("about").append(note);
     document.getElementById("q").placeholder = `Search ${m.start_count.toLocaleString()} starting songs by song or artist`;
     const footer = document.querySelector("footer");
     footer.innerHTML = footer.innerHTML.replace(/ API docs at .*$/s, "")
