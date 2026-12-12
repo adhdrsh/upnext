@@ -65,7 +65,13 @@ The hybrid beats Markov by 0.021, with a paired interval of +0.020 to +0.022. Th
 
 ## Try the demo
 
-**[Online](https://huggingface.co/spaces/adhdrsh/upnext):** a static copy whose answers were precomputed by the real systems, for 9,919 starting songs (mostly the most played, together 29% of all plays), each followed by any song recommended after it, and for 150 test sittings to replay step by step. `scripts/make_static_demo.py` rebuilds it.
+**upnext itself can recommend any of the 2.1 million songs heard in training, after a sitting of any length. The online demo cannot: it holds 9,919 starting songs, two songs deep.** Here is why.
+
+- **The full system needs a server.** It runs the transformer on every request and keeps a Markov table over all 2.1 million songs, about 1.1 GB of memory once started, plus model and data files that are not in this repository. Hosting that live means a container with that much memory. On Hugging Face, the free hardware for containers now needs a paid plan, and other hosts need a card. A portfolio demo isn't worth a monthly bill, so it isn't hosted live.
+- **So the online copy stores answers instead.** A free static site can't run a model, but it can hold answers the real system computed beforehand. `scripts/make_static_demo.py` asks the full service for every answer the copy needs, and 100 of 100 sampled answers matched the live service exactly.
+- **Storing everything is impossible.** Each song is followed by about 16 different songs across the three lists, so every extra song in a sitting multiplies what must be stored by about 16. And the transformer reads the whole sitting, so A → B → C and X → B → C need separate answers. Two songs deep for 9,919 starting songs is already 598 MB and took 73 minutes to build. A third song would be about 10 GB; two songs deep for all 2.1 million starting songs about 125 GB.
+
+**[Online](https://huggingface.co/spaces/adhdrsh/upnext):** the 9,919 starting songs are mostly the most played (at most 10 per artist) plus 500 rarer ones, together 29% of all plays. Each is followed by any song recommended after it, and 150 test sittings can be replayed step by step.
 
 **Locally**, the full version takes any song heard in training, by name or by id, and builds sittings of any length.
 
