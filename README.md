@@ -20,7 +20,7 @@ Next-song recommendation on real listening logs from [ListenBrainz](https://list
 | Slice analysis (the project's own angle) | done for the GRU and the transformer (see below) |
 | Confirmation on untouched test sittings | done; all seven headline and eight slice predictions fixed in advance held on 111,571 sittings no report had used |
 | API and demo | done, local only (see below); ranks exactly as the evaluation code; about 5 ms a request |
-| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000): steps 5 and 6 done. On sittings that keep every song heard in training, 40% of answers are outside the 100,000, and today's systems score 0.187 to 0.199 hit@20 (best possible at 100,000 songs: 0.563; at 425,461: 0.797). Step 7: Markov counted over all songs and saved (34 MB, ranks exactly as `MarkovNext`) scores 0.287, the new bar for the hybrid. Step 8: the transformer over 425,461 songs (Kaggle, 7.5 h) scores 0.250 alone on the open task, up from 0.191 but below Markov's 0.287; it is ahead only on the most-played songs. Step 9: the hybrid blend (weight 0.25) scores **0.307** on the open task, +0.021 over Markov (paired) and +0.108 over today's blend; all five predictions held |
+| All songs: any song as input, recommendations beyond the 100,000 | in progress (`docs/all_songs_plan.md`): name index for all 2.1 million songs and the resolution rules done; a song's text finds the right known song 98.4% of the time. Part 1 done: the API and demo take any song (id or text), search all 2.1 million, and say what they did with each. Artist stand-ins lower every system (test, blend −0.012 hit@20, all 5 pre-registered predictions held), so artist-only songs are skipped. Part 2 (recommend beyond the 100,000): steps 5 and 6 done. On sittings that keep every song heard in training, 40% of answers are outside the 100,000, and today's systems score 0.187 to 0.199 hit@20 (best possible at 100,000 songs: 0.563; at 425,461: 0.797). Step 7: Markov counted over all songs and saved (34 MB, ranks exactly as `MarkovNext`) scores 0.287, the new bar for the hybrid. Step 8: the transformer over 425,461 songs (Kaggle, 7.5 h) scores 0.250 alone on the open task, up from 0.191 but below Markov's 0.287; it is ahead only on the most-played songs. Step 9: the hybrid blend (weight 0.25) scores **0.307** on the open task, +0.021 over Markov (paired) and +0.108 over today's blend; all five predictions held. Step 10: the hybrid is now what the API and demo serve, for any of the 2.1 million songs, ranking exactly as evaluated |
 
 ## First results on real data
 
@@ -368,7 +368,12 @@ A small local service puts the study's frozen systems behind an HTTP API and a o
 
 Only the last 50 used songs count, the longest sitting the models saw. An empty or fully skipped history gets the most played songs, and the response says so.
 
-**Does it rank as the evaluation did?** Yes, exactly. For 1,000 test prefixes, all three systems returned the same top 20 in the same order as the evaluation code. So did the full path from recording ids to named results, with the name index loaded and every id resolved as known (`scripts/check_serve.py`, `reports/serve_check.json`). The check allowed swaps of near-tied songs, because the evaluation scored whole sittings in one pass and the service sees one prefix at a time, but none occurred. Unit tests cover every endpoint on synthetic data.
+**Every song as output: the open service** (all-songs plan step 10; now the default, `src/upnext/serve_open.py`). It recommends any of the 2,126,029 songs heard in training. The blend is the hybrid of step 9: weight 0.25 × Markov over every song + 0.75 × the transformer over the 425,461 songs with 5+ plays. It was chosen on validation (hit@20 0.344 against 0.323 for Markov over every song) and scored 0.307 against 0.287 on the open test sample. Markov is Markov over every song; the transformer is the 425,461-song model alone. A history item heard in training is used as itself; a name matching such a song is replaced by it; anything else is skipped. `--service known` runs the 100,000-song service described below.
+- **It ranks as the evaluation did, exactly.** For 1,000 open test questions, all three systems returned the same top 20 in the same order as the evaluation code, with no near-tie swaps; 102 of them had no song the transformer could read. The full path from recording ids to named results matched too (`scripts/check_serve_open.py`, `reports/serve_open_check.json`).
+- **Speed and size** (`scripts/measure_api.py --service open`, `reports/api_timing_open.json`): ready in 7.7 s, 1.10 GB after start-up. `/recommend` takes a median 46 ms (95th percentile 56 ms) for the blend, and 61 ms with the history as text, all 1,000 fully resolved. `/songs` takes 190 ms, `/replay` 105 ms. The model's output layer is 4.3 times larger than at 100,000 songs, so a request costs about 4 times as long; Markov is no longer refit at start-up but loaded, so start-up is faster.
+- Songs are named and counted from the name index in DuckDB, so the 2.1 million names never become Python strings.
+
+**Does the 100,000-song service rank as the evaluation did?** Yes, exactly. For 1,000 test prefixes, all three systems returned the same top 20 in the same order as the evaluation code. So did the full path from recording ids to named results, with the name index loaded and every id resolved as known (`scripts/check_serve.py`, `reports/serve_check.json`). The check allowed swaps of near-tied songs, because the evaluation scored whole sittings in one pass and the service sees one prefix at a time, but none occurred. Unit tests cover every endpoint on synthetic data.
 
 **Speed and size,** measured from outside on the laptop CPU with two threads (`scripts/measure_api.py`, `reports/api_timing.json`):
 
@@ -400,14 +405,17 @@ In the first screenshot the sitting is "No Surprises" by Radiohead, then "One Mo
 - It needs the ignored data and model files, so it does not run from a fresh clone.
 - Song names are a guess at the usual spelling; 3,148 recordings share their name with another, so search shows play counts and part of the recording id.
 - Replays count as correct, as in the study, so a song often comes back as its own top pick.
-- Any song heard in training can be searched and given, but only the 100,000 most played can be recommended, and songs outside them are skipped as input. Part 2 of `docs/all_songs_plan.md` extends recommendations.
+- The open service recommends any song heard in training, but not songs first heard after 3 December (9.5% of test-period plays with a recording id), and songs heard fewer than 5 times rank on Markov alone. With `--service known`, only the 100,000 most played can be recommended.
 - Search matches the track or the artist, not both at once ("creep radiohead" finds nothing). Plays submitted without a recording id cannot be searched, though their text can be given as input.
 
 ```bash
 .venv/bin/pip install -e ".[models,serve]"
 .venv/bin/python -m upnext.catalogue data/processed/listens data/processed/sessions --since 2026-11-22
 .venv/bin/python -m upnext.names data/processed/listens data/processed/sessions --since 2026-11-22
-.venv/bin/python -m upnext.api --port 8000    # then open http://localhost:8000
+.venv/bin/python -m upnext.api --port 8000    # then open http://localhost:8000 (the open service)
+.venv/bin/python scripts/check_serve_open.py
+.venv/bin/python scripts/measure_api.py --service open
+.venv/bin/python -m upnext.api --service known --port 8000    # the 100,000-song service
 .venv/bin/python scripts/check_serve.py
 .venv/bin/python scripts/measure_api.py
 ```
@@ -494,6 +502,7 @@ Checked against the dumps of November and December 2026; the official documentat
 | `scripts/score_open_hybrid.py` | the hybrid blend on the open task: tune the weight on validation, score the test sample once |
 | `notebooks/train_open_gpu.ipynb` | the 425,461-song transformer on a Kaggle GPU (bundle: `scripts/make_open_bundle.sh`) |
 | `src/upnext/serve.py` | the frozen models answering one history at a time; checked by `scripts/check_serve.py` |
+| `src/upnext/serve_open.py` | the open service: the hybrid over every song heard in training; checked by `scripts/check_serve_open.py` |
 | `src/upnext/api.py` | HTTP API: `/health`, `/songs`, `/recommend`, `/replay`; `python -m upnext.api` |
 | `src/upnext/static/demo.html` | the demo page, served at `/` |
 | `notebooks/train_gpu.ipynb` | GRU training on a Kaggle GPU |

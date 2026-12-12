@@ -8,12 +8,15 @@ outside, as a client would:
     one request at a time, timed at the client (so it includes HTTP and JSON)
   - latency of GET /replay for 50 random sittings of 5 to 15 songs
 
-Writes reports/api_timing.json.
+Writes reports/api_timing.json. With --service open (all-songs plan step 10), the open service
+over the 1,000 open test questions of check_serve_open.py, written to reports/api_timing_open.json.
 
     .venv/bin/python scripts/measure_api.py
+    .venv/bin/python scripts/measure_api.py --service open
 """
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -54,25 +57,38 @@ def summary(seconds):
 
 
 def main() -> None:
-    sessions = ROOT / "data/processed/sessions"
-    test = load_sessions(sessions / "test.parquet")
-    items = pd.read_parquet(sessions / "vocab.parquet").sort_values("idx")["item"].to_numpy()
-    cat = pd.read_parquet(ROOT / "data/processed/catalogue.parquet").sort_values("idx")
-    names = [{"track": t, "artist": a} for t, a in zip(cat["track"], cat["artist"])]
-    rng = np.random.default_rng(1)  # the same prefixes as check_serve.py
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--service", choices=("known", "open"), default="known")
+    service = ap.parse_args().service
+    rng = np.random.default_rng(1)  # the same prefixes as check_serve.py / check_serve_open.py
     prefixes = []
+    if service == "known":
+        sessions = ROOT / "data/processed/sessions"
+        test = load_sessions(sessions / "test.parquet")
+        cat = pd.read_parquet(ROOT / "data/processed/catalogue.parquet").sort_values("idx")
+    else:
+        from upnext.evaluate import sample_sessions
+
+        sessions = ROOT / "data/processed/sessions_open"
+        test = sample_sessions(load_sessions(sessions / "test.parquet"), 20_000)
+        cat = pd.read_parquet(ROOT / "data/processed/names/recordings.parquet", columns=["item", "track", "artist"])
+    items = pd.read_parquet(sessions / "vocab.parquet").sort_values("idx")["item"].to_numpy()
     for i in rng.choice(len(test), N, replace=False):
         s = test[i]
         prefixes.append(items[s[: int(rng.integers(1, len(s)))]].tolist())
     # the same histories given as track and artist text instead of ids
-    by_id = dict(zip(items, names))
+    wanted = {x for p in prefixes for x in p}
+    rows = cat[cat["item"].isin(wanted)]
+    by_id = {r.item: {"track": r.track, "artist": r.artist} for r in rows.itertuples()}
     as_text = [[by_id[x] for x in p] for p in prefixes]
-    # searches: the first word of random known artists' names, as someone might start typing
-    queries = [str(a).split()[0][:12] for a in cat["artist"].dropna().sample(SEARCHES, random_state=1)]
+    # searches: the first word of random artists' names, as someone might start typing
+    queries = [str(a).split()[0][:12] for a in cat["artist"].dropna().sample(SEARCHES, random_state=1)
+               if str(a).split()]
+    del cat, rows
 
     started = time.time()
-    server = subprocess.Popen([sys.executable, "-m", "upnext.api", "--port", str(PORT), "--threads", "2"], cwd=ROOT,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = subprocess.Popen([sys.executable, "-m", "upnext.api", "--service", service, "--port", str(PORT),
+                               "--threads", "2"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         while True:
             try:
@@ -125,12 +141,14 @@ def main() -> None:
         server.terminate()
         server.wait(timeout=30)
 
-    report = {"machine": "the project laptop, CPU, 2 torch threads", "prefixes": N, "k": K,
+    report = {"machine": "the project laptop, CPU, 2 torch threads", "service": service, "prefixes": N, "k": K,
               "startup_seconds": round(startup, 1), "loading_seconds_reported_by_server": health["start_seconds"],
               "memory_mb_after_startup": round(rss_loaded), "memory_mb_after_requests": round(rss_after),
-              "searchable_songs": health.get("searchable_songs"), "latency": latency,
-              "note": "client-side timing, one request at a time, over HTTP on 127.0.0.1; prefixes as in check_serve.py"}
-    (ROOT / "reports/api_timing.json").write_text(json.dumps(report, indent=2) + "\n")
+              "searchable_songs": health.get("searchable_songs"), "songs": health.get("songs"), "latency": latency,
+              "note": "client-side timing, one request at a time, over HTTP on 127.0.0.1; prefixes as in "
+                      + ("check_serve.py" if service == "known" else "check_serve_open.py")}
+    name = "api_timing.json" if service == "known" else "api_timing_open.json"
+    (ROOT / "reports" / name).write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 
 

@@ -319,7 +319,7 @@ class Candidates:
         self.ids = np.concatenate(ids)
         self.p_t = np.concatenate(p_t).astype(np.float64)
         self.p_m = np.concatenate(p_m).astype(np.float64)
-        self.n, self.answers, self.pad_rr = n, answers, pad_rr
+        self.n, self.answers, self.pad_rr, self.popular = n, answers, pad_rr, table.top_
         self.sitting = parts["sitting"].astype(np.int64)
         self.used = parts["used"]
         self.slot = np.arange(len(self.ids)) - np.concatenate([[0], np.cumsum(np.bincount(self.q_of, minlength=n))])[self.q_of]
@@ -340,6 +340,16 @@ class Candidates:
         rank = np.bincount(self.q_of, weights=ahead, minlength=self.n) + 1
         out = np.where(has & (rank <= self.k), 1.0 / rank, 0.0)
         return np.where(has, out, self.pad_rr)
+
+    def top(self, q: int, weight: float):
+        """(the top k songs of question q, best first; the blended score of every candidate, by song)."""
+        from .baselines import _pad
+
+        lo, hi = np.searchsorted(self.q_of, [q, q + 1])
+        ids = self.ids[lo:hi]
+        score = weight * self.p_m[lo:hi] + (1.0 - weight) * self.p_t[lo:hi]
+        best = ids[np.argsort(-score, kind="stable")[:self.k]]
+        return _pad(best, self.popular, self.k), dict(zip(ids.tolist(), score.tolist()))
 
     def per_sitting(self, rr: np.ndarray):
         n = np.bincount(self.sitting)

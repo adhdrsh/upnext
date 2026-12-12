@@ -1,6 +1,6 @@
 # Plan: making the recommender work for all songs
 
-Status: **Part 1 (steps 1 to 4) done; Part 2 steps 5 to 9 done** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
+Status: **Part 1 (steps 1 to 4) done; Part 2 (steps 5 to 10) done** (12 December 2026). Part 2 is a hybrid (decided 11 December): Markov over every song heard in training (2.1 million), the transformer over the 425,000 songs with 5 or more training plays, blended.
 
 ## Why
 
@@ -224,6 +224,27 @@ This is a new task with a larger answer space, so its numbers are reported separ
      - **Against the ceilings** (step 6): 0.307 is 39% of the 0.797 a system over the 425,461 could reach, and 31% of 1.0 over every song. Today's blend reached 35% of its 0.563.
      - **What it means for step 10:** the hybrid is the best system on the open task on hit rate, and Markov over every song is slightly better on MRR. Step 10 chooses between them on validation, as planned.
 10. **Choose and serve.** Pick the system for the service on validation, check that it ranks as its evaluation code did (as `check_serve.py` does), measure it (as `measure_api.py` does), and write it up in the README.
+   - **Done.** The hybrid at weight 0.25 is chosen on validation: hit@20 0.344, against 0.323 for Markov over every song (paired +0.021). Markov is ahead on MRR (0.239 against 0.236), but the study chooses on hit rate. The open test result (0.307 against 0.287) agrees and played no part in the choice.
+     - **The service** (`src/upnext/serve_open.py`, the API's default; `--service known` keeps the 100,000-song service). The blend, Markov and transformer are the three systems of the open task. The weight is read from `reports/open_hybrid_val.json`. History items resolve by `resolve.OpenResolver`:
+       - a recording heard in training is used as itself;
+       - otherwise a name matching such a song is replaced by it: the song a known spelling points to, else the most played song with that name;
+       - an artist-only match or an unknown song is skipped, as step 3 chose.
+     - The transformer reads a used song as itself if it has 5+ plays, else by its same-name known song, else not at all (`to_model.npy`). Names and play counts for responses come from DuckDB.
+     - **Ranks as evaluated** (`scripts/check_serve_open.py`, `reports/serve_open_check.json`). 1,000 questions from the 20,000-sitting open test sample were each checked against the evaluation's own objects: the saved CPU parts through `open_hybrid.Candidates` for the blend and the transformer, and a separate `MarkovTable` for Markov. All three systems were identical in all 1,000, with no near-tie swaps. 102 of the questions had no song the transformer could read. The recording-id path through `recommend` matched in all 1,000.
+     - **Measured** (`scripts/measure_api.py --service open`, `reports/api_timing_open.json`; laptop CPU, two threads, over HTTP):
+
+       | Measure | Open service | 100,000-song service |
+       |---|---|---|
+       | Ready after launch | 7.7 s | 14.1 s |
+       | Memory after start-up | 1.10 GB | 1.16 GB |
+       | `/recommend`, blend, by id (median, 95th percentile) | 46 ms, 56 ms | about 12 ms, 20 ms |
+       | `/recommend`, blend, as text | 61 ms, 77 ms; all 1,000 resolved | 27 ms, 35 ms |
+       | `/songs` | 190 ms | 175 ms |
+       | `/replay` | 105 ms | 48 ms |
+
+       Start-up is faster because Markov is loaded from its table, not refit. Requests are slower because the transformer's output layer covers 4.3 times as many songs, and every request runs it, even for Markov, to show its probability. Memory stayed within the plan's 8 GB laptop.
+     - **Demo.** It reads the running service from `/health`: the header shows the open-task hit rates (0.287 / 0.250 / 0.307) and the 25% weight, and the footer says every song can be recommended. Search no longer marks any song as not recommendable. Checked in the browser with a 97-play song, which now gets recommendations of other rare songs.
+     - **Tests:** a synthetic open service covers the rules, the fallbacks (no song the transformer knows; a last song never followed), a song only Markov can name, the blend's candidates, the API and 100 requests from 8 threads (31 tests pass).
 
 ## Storage and memory
 

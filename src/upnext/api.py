@@ -10,7 +10,9 @@
 
 Interactive docs at /docs. Run on the real data (needs the `serve` and `models` extras):
 
-    .venv/bin/python -m upnext.api --port 8000
+    .venv/bin/python -m upnext.api --port 8000                  the open service (default): any of the
+                                                                 2.1 million songs heard in training
+    .venv/bin/python -m upnext.api --service known --port 8000  the study's 100,000-song service
 """
 from __future__ import annotations
 
@@ -51,7 +53,7 @@ class Song(BaseModel):
     track: Optional[str]
     artist: Optional[str]
     plays: int = Field(description="plays in the training period")
-    recommendable: bool = Field(True, description="one of the known songs the systems can recommend")
+    recommendable: bool = Field(True, description="a song the systems can recommend")
 
 
 class Result(Song):
@@ -77,8 +79,8 @@ class Resolution(BaseModel):
     rule: Literal["known", "same name", "artist only", "unknown"]
     used: bool
     note: Optional[str]
-    song: Optional[Song] = Field(description="the known song used for this item")
-    heard_as: Optional[Heard] = Field(description="for a recording id outside the known songs: its usual name")
+    song: Optional[Song] = Field(description="the song used for this item")
+    heard_as: Optional[Heard] = Field(description="for a recording id the systems do not use as itself: its usual name")
 
 
 class RecommendResponse(BaseModel):
@@ -86,14 +88,14 @@ class RecommendResponse(BaseModel):
     k: int
     used: int = Field(description="songs of the history that were used")
     dropped: List[str] = Field(description="items skipped (recording id, or track - artist); see resolution")
-    ignored_as_too_old: int = Field(description=f"known songs before the last {MAX_HISTORY}, not used")
+    ignored_as_too_old: int = Field(description=f"usable songs before the last {MAX_HISTORY}, not used")
     fallback: Optional[str]
     last_song: Optional[Song]
     results: List[Result]
     resolution: List[Resolution] = Field(description="what was done with each history item, in order")
 
 
-def create_app(rec: Recommender) -> FastAPI:
+def create_app(rec) -> FastAPI:
     app = FastAPI(title="upnext", version="0.1.0",
                   description="Next-song recommendations from the study's frozen models (ListenBrainz, CC0).")
 
@@ -112,8 +114,12 @@ def create_app(rec: Recommender) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok", "systems": ["blend", "markov", "transformer"], "blend_weight": rec.weight,
-                "songs": len(rec.catalogue), "searchable_songs": rec.resolver.size() if rec.resolver else len(rec.catalogue),
+        if hasattr(rec, "health"):  # the open service
+            sizes = rec.health()
+        else:
+            sizes = {"songs": len(rec.catalogue), "service": "known: the study's 100,000 songs",
+                     "searchable_songs": rec.resolver.size() if rec.resolver else len(rec.catalogue)}
+        return {"status": "ok", "systems": ["blend", "markov", "transformer"], "blend_weight": rec.weight, **sizes,
                 "max_history": MAX_HISTORY, "files": getattr(rec, "files", {}),
                 "start_seconds": getattr(rec, "start_seconds", None)}
 
@@ -137,6 +143,13 @@ def main() -> None:
     import uvicorn
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--service", choices=("open", "known"), default="open",
+                    help="open: every song heard in training (all-songs plan step 10); known: the 100,000 songs")
+    ap.add_argument("--open-model", type=Path, default=Path("data/processed/models/sasrec_425k.pt"))
+    ap.add_argument("--markov", type=Path, default=Path("data/processed/markov_open"))
+    ap.add_argument("--hybrid", type=Path, default=Path("data/processed/hybrid"))
+    ap.add_argument("--open-sessions", type=Path, default=Path("data/processed/sessions_open"))
+    ap.add_argument("--weight-report", type=Path, default=Path("reports/open_hybrid_val.json"))
     ap.add_argument("--sessions", type=Path, default=Path("data/processed/sessions"))
     ap.add_argument("--model", type=Path, default=Path("data/processed/models/sasrec_128.pt"))
     ap.add_argument("--blend-report", type=Path, default=Path("reports/blend_sasrec.json"))
@@ -150,7 +163,15 @@ def main() -> None:
     torch.set_num_threads(args.threads)
     started = time.time()
     names = None if str(args.names).lower() == "none" else args.names
-    rec = Recommender.from_files(args.sessions, args.model, args.blend_report, args.catalogue, names_dir=names)
+    if args.service == "open":
+        if names is None:
+            raise SystemExit("the open service needs the name index (--names)")
+        from .serve_open import OpenRecommender
+
+        rec = OpenRecommender.from_files(args.open_model, args.markov, args.hybrid, names, args.open_sessions,
+                                         args.weight_report)
+    else:
+        rec = Recommender.from_files(args.sessions, args.model, args.blend_report, args.catalogue, names_dir=names)
     rec.start_seconds = round(time.time() - started, 1)
     print(f"loaded in {rec.start_seconds} s", flush=True)
     uvicorn.run(create_app(rec), host=args.host, port=args.port)

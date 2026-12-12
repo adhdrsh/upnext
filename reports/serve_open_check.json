@@ -1,0 +1,30 @@
+{
+  "questions": 1000,
+  "k": 20,
+  "near_tie_below": 1e-05,
+  "weight": 0.25,
+  "questions_with_no_usable_history": 102,
+  "systems": {
+    "markov": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    },
+    "transformer": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    },
+    "blend": {
+      "identical": 1000,
+      "near_tie_swaps": 0,
+      "different": 0,
+      "largest_gap": 0.0
+    }
+  },
+  "recording_id_path_identical": 1000,
+  "load_seconds": 5.9,
+  "passed": true
+}

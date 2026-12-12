@@ -75,14 +75,14 @@
   <h1>What plays next?</h1>
   <p class="lede">Three systems from the upnext study guess the next song from the songs played so far in a listening sitting.
     <b>Markov</b> looks only at the last song: what most often followed it in training.
-    The <b>transformer</b> reads the whole sitting. The <b>blend</b> mixes the two (30% Markov).</p>
+    The <b>transformer</b> reads the whole sitting. The <b>blend</b> mixes the two (<span id="weight">30</span>% Markov).</p>
   <div class="scores" aria-label="Measured hit rate at 20">
-    <div class="score"><b>0.333</b><span>Markov</span></div>
-    <div class="score"><b>0.339</b><span>Transformer</span></div>
-    <div class="score"><b>0.357</b><span>Blend</span></div>
+    <div class="score"><b id="s-markov">0.333</b><span>Markov</span></div>
+    <div class="score"><b id="s-transformer">0.339</b><span>Transformer</span></div>
+    <div class="score"><b id="s-blend">0.357</b><span>Blend</span></div>
   </div>
-  <p class="note">Hit rate at 20: how often the real next song is in the top 20. Measured on 111,571 test sittings
-    (4 to 6 December 2026) that no choice in the study had seen. A single list below says nothing about these numbers.</p>
+  <p class="note">Hit rate at 20: how often the real next song is in the top 20. <span id="measured">Measured on 111,571 test sittings
+    (4 to 6 December 2026) that no choice in the study had seen.</span> A single list below says nothing about these numbers.</p>
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="build">Build a sitting</button>
@@ -115,7 +115,7 @@
   </section>
 
   <footer>Data: ListenBrainz listening logs (CC0), 22 November to 6 December 2026. Search covers every recording heard
-    from 22 November to 3 December; the systems recommend the 100,000 most played.
+    from 22 November to 3 December; <span id="scope">the systems recommend the 100,000 most played</span>.
     Song names are the spelling most often submitted, not a catalogue. API docs at <a href="/docs">/docs</a>.</footer>
 </main>
 
@@ -180,7 +180,7 @@ async function refresh() {
   const outs = await Promise.all(SYSTEMS.map(([sys]) => api("/recommend", {history, k: 10, system: sys})));
   $("chips").replaceChildren(...chips(outs[0].resolution).filter(Boolean));
   const inSitting = new Set(outs[0].resolution.filter((r) => r.used).map((r) => r.song.recording_id));
-  const skipped = outs[0].dropped.length ? ` ${outs[0].dropped.length} of your songs ${outs[0].dropped.length === 1 ? "is" : "are"} outside the 100,000 the systems know and ${outs[0].dropped.length === 1 ? "is" : "are"} skipped (hover for why).` : "";
+  const skipped = outs[0].dropped.length ? ` ${outs[0].dropped.length} of your songs ${outs[0].dropped.length === 1 ? "is" : "are"} outside the songs the systems know and ${outs[0].dropped.length === 1 ? "is" : "are"} skipped (hover for why).` : "";
   $("buildmsg").textContent = (outs[0].fallback ? `Showing the most played songs (${outs[0].fallback}).`
     : outs[0].ignored_as_too_old ? `Only the last ${outs[0].used} songs are used.` : "") + skipped;
   $("cols").replaceChildren(...outs.map((o, j) => el("div", {class: `col ${SYSTEMS[j][0]}`},
@@ -230,6 +230,15 @@ async function replay(n) {
       el("tbody", {}, rows)));
 }
 
+fetch("/health").then((r) => r.json()).then((h) => {
+  $("weight").textContent = Math.round(h.blend_weight * 100);
+  if (h.scores) {
+    for (const [sys, v] of Object.entries(h.scores)) $(`s-${sys}`).textContent = v.toFixed(3);
+    $("measured").textContent = h.scores_note;
+  }
+  if (h.transformer_songs) $("scope").textContent = `every one of those ${h.songs.toLocaleString()} songs can be recommended: ` +
+    `the blend is Markov over all of them with the transformer over the ${h.transformer_songs.toLocaleString()} played 5 or more times`;
+}).catch(() => {});
 refresh();
 </script>
 </body>

@@ -1,0 +1,53 @@
+{
+  "machine": "the project laptop, CPU, 2 torch threads",
+  "service": "open",
+  "prefixes": 1000,
+  "k": 20,
+  "startup_seconds": 7.7,
+  "loading_seconds_reported_by_server": 6.6,
+  "memory_mb_after_startup": 1103,
+  "memory_mb_after_requests": 905,
+  "searchable_songs": 2126029,
+  "songs": 2126029,
+  "latency": {
+    "markov": {
+      "n": 1000,
+      "median_ms": 44.2,
+      "p95_ms": 53.8,
+      "max_ms": 146.7
+    },
+    "transformer": {
+      "n": 1000,
+      "median_ms": 44.7,
+      "p95_ms": 52.9,
+      "max_ms": 85.2
+    },
+    "blend": {
+      "n": 1000,
+      "median_ms": 46.3,
+      "p95_ms": 55.8,
+      "max_ms": 84.5
+    },
+    "blend_with_text_items": {
+      "n": 1000,
+      "median_ms": 61.1,
+      "p95_ms": 76.6,
+      "max_ms": 175.0,
+      "histories_fully_resolved": 1000
+    },
+    "songs_search": {
+      "n": 200,
+      "median_ms": 189.8,
+      "p95_ms": 227.8,
+      "max_ms": 303.1
+    },
+    "replay": {
+      "n": 50,
+      "median_ms": 105.4,
+      "p95_ms": 213.8,
+      "max_ms": 252.6,
+      "steps": 377
+    }
+  },
+  "note": "client-side timing, one request at a time, over HTTP on 127.0.0.1; prefixes as in check_serve_open.py"
+}

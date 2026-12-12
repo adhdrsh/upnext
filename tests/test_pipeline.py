@@ -808,3 +808,77 @@ def test_hybrid_candidates_rank_as_a_direct_blend(tmp_path):
             top = _pad(ids[np.argsort(-score, kind="stable")[:5]], table.top_, 5)
             where = np.flatnonzero(top == parts["answer"][q])
             assert rr[q] == (1 / (where[0] + 1) if where.size else 0.0), (w, q)
+
+
+def test_open_service_recommends_any_song_heard_in_training(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from upnext.api import create_app
+    from upnext.markov_table import MarkovTable, build as build_markov
+    from upnext.names import build as build_names
+    from upnext.resolve import OpenResolver
+    from upnext.sasrec import SASRecRecommender
+    from upnext.serve_open import OpenRecommender
+
+    rows = [  # x and y have 2+ plays (the transformer's songs); x2, r and z were heard once
+        ("a", 10, "x", "m1", "Song X", "Band"), ("a", 40, "y", "m2", "Song Y", "Band"),
+        ("b", 20, "x", "m1", "Song X", "Band"), ("b", 50, "y", "m2", "Song Y", "Band"),
+        ("c", 30, "x", "m1", "Song X", "Band"), ("c", 60, "x2", "m3", "Song X", "Band"),
+        ("d", 70, "r", "m4", "Rare", "Band"), ("d", 80, "z", "m5", "Lonely", "Nobody"),
+    ]
+    listens = tmp_path / "listens"
+    listens.mkdir()
+    pd.DataFrame(rows, columns=["user", "ts", "recording_mbid", "recording_msid", "track", "artist"]).to_parquet(
+        listens / "0.parquet")
+    build_sessions(listens, tmp_path / "known", min_plays=2, split_ts=500, since=10)
+    build_sessions(listens, tmp_path / "open", min_plays=1, split_ts=500, since=10, vocab_size=10**6)
+    build_names(listens, tmp_path / "known", tmp_path / "names", since=10)
+    build_markov(tmp_path / "open", tmp_path / "markov")
+    vocab = pd.read_parquet(tmp_path / "open" / "vocab.parquet").set_index("item")["idx"]
+    assert vocab["x"] == 0 and vocab["y"] == 1  # the transformer's songs come first
+    torch.manual_seed(0)
+    model = SASRecRecommender(16, 16, device="cpu", num_items=2, layers=1, heads=2)
+    model.num_items_ = 2
+    model.model_ = model._build_model().eval()
+    to_model = np.where(np.arange(len(vocab)) < 2, np.arange(len(vocab)), -1)
+    rec = OpenRecommender(model, MarkovTable(tmp_path / "markov", keep=10**9), to_model,
+                          OpenResolver(tmp_path / "names", tmp_path / "open" / "vocab.parquet"), weight=0.25)
+
+    history = ["y", "x2", {"track": "Rare", "artist": "BAND"}, {"track": "New", "artist": "Band"}, "nope"]
+    out = rec.recommend(history, k=3)
+    assert [r["rule"] for r in out["resolution"]] == ["known", "known", "same name", "artist only", "unknown"]
+    assert out["resolution"][2]["song"]["recording_id"] == "r" and out["used"] == 3
+    assert out["dropped"] == ["New - Band", "nope"]
+    # the last song is r: Markov says z next, a song the transformer cannot name (with only two songs,
+    # the transformer's ~0.5 each outweighs Markov's 1.0 at weight 0.25, so z comes third)
+    z = {r["recording_id"]: r for r in out["results"]}["z"]
+    assert z["p_model"] == 0.0 and z["seen_pair"] is True and z["p_markov"] == 1.0
+    assert rec.recommend(history, k=3, system="markov")["results"][0]["recording_id"] == "z"
+    used = [vocab["y"], vocab["x2"], vocab["r"]]
+    assert [r["recording_id"] for r in out["results"]] == [rec.describe([i])[0]["recording_id"] for i in rec.ranked(used, 3)]
+    # no song the transformer knows: the blend is Markov alone, the transformer falls back on popularity
+    alone = rec.recommend(["r"], k=3)
+    assert alone["fallback"].startswith("markov") and rec.ranked([vocab["r"]], 3).tolist() == \
+        rec.ranked([vocab["r"]], 3, "markov").tolist()
+    assert rec.recommend(["r"], k=3, system="transformer")["fallback"].startswith("popularity")
+    assert rec.recommend(["x2"], k=3)["fallback"].startswith("popularity")  # x2 ends its sitting: never followed
+    # with history the transformer reads, the blend mixes both: x's followers y and x2, scored by both
+    probs = rec._probs(np.array([vocab["x"]]))
+    ids, p_t, p_m = rec._parts(np.array([vocab["x"]]), probs)
+    assert set(ids.tolist()) == {0, 1, vocab["x2"]} and p_t[ids.tolist().index(vocab["x2"])] == 0.0
+    assert np.isclose(p_m[ids.tolist().index(1)], 2 / 3)
+    assert all(s["recommendable"] for s in rec.search("band", 10)) and len(rec.search("band", 10)) == 4
+
+    client = TestClient(create_app(rec))
+    health = client.get("/health").json()
+    assert health["songs"] == health["searchable_songs"] == 5 and health["transformer_songs"] == 2
+    body = client.post("/recommend", json={"history": history, "k": 3}).json()
+    assert [r["recording_id"] for r in body["results"]] == [r["recording_id"] for r in out["results"]]
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda i: rec.recommend(history, k=3)["results"], range(100)))
+    assert all(g == out["results"] for g in got)
