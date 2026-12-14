@@ -262,7 +262,7 @@ These are descriptions of where the scores differ, not tested explanations.
 
 ## Confirmation on untouched test sittings
 
-Every test number above comes from the same random 20,000 of the 131,571 test sittings, and choices were made while those numbers were visible. As a check, the finished systems were scored once on the other 111,571 sittings (975,213 predictions), which nothing had scored before. The plan, with seven predictions, was committed before any of them was scored (`docs/fresh_test_plan.md`, commit `d69020f`), and so was the scorer (`9d15da0`). Models and blend weights were frozen: the saved files and the weights from the existing blend reports, with nothing retrained or retuned. Same three test days and same listeners, so this checks reuse of the 20,000 sample, not a new period.
+Every test number above comes from the same random 20,000 of the 131,571 test sittings, and choices were made while those numbers were visible. As a check, the finished systems were scored once on the other 111,571 sittings (975,213 predictions), which nothing had scored before. The plan, with seven predictions, was committed before any of them was scored (`docs/fresh_test_plan.md`, commit `1814125`), and so was the scorer (`be24177`). Models and blend weights were frozen: the saved files and the weights from the existing blend reports, with nothing retrained or retuned. Same three test days and same listeners, so this checks reuse of the 20,000 sample, not a new period.
 
 **All seven predictions held**, 18 checks in all. Each passes if its paired 95% interval is on the predicted side of zero.
 
@@ -301,7 +301,7 @@ Report: `reports/fresh_test.json`; per-sitting scores in `data/processed/fresh_s
 
 ### Slices on the untouched sittings
 
-The slice analysis was then run on the same 111,571 sittings, for the larger GRU and for each of the three transformer seeds, with their blends. Eight slice predictions were committed first (addendum to `docs/fresh_test_plan.md`, commit `7bf6126`). The slice runs reproduce the overall scores in `reports/fresh_test.json` exactly (to 3e-15), though they are computed by different code.
+The slice analysis was then run on the same 111,571 sittings, for the larger GRU and for each of the three transformer seeds, with their blends. Eight slice predictions were committed first (addendum to `docs/fresh_test_plan.md`, commit `403e78f`). The slice runs reproduce the overall scores in `reports/fresh_test.json` exactly (to 3e-15), though they are computed by different code.
 
 **All eight held**, 21 checks in all. Transformer predictions had to hold for each seed separately.
 

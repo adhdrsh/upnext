@@ -73,7 +73,7 @@ Goal: a history can contain any song, given as a recording id or as track and ar
      4. For the transformer, the mean vector loses less than the most-played stand-in: its difference from "drop" is the larger (less negative) of the two.
      5. "name" changes the blend's hit@20 by between −0.002 and +0.003 (the point estimate).
      If 2 or 3 fails, the service still drops artist-only songs, and this plan reports the failure as it is.
-   - **Test result: all five predictions held** (`reports/standin_test.json`; predictions committed in `8e8ae5a` before the run). The run covers 20,000 sittings and 171,170 questions. Their unknown plays resolved as 1,315 same name, 52,985 artist and 47,803 unknown. 82,220 questions had a stand-in in their history, and 32,346 came straight after an unknown play. Hit@20, with the difference from "drop" and its 95% interval:
+   - **Test result: all five predictions held** (`reports/standin_test.json`; predictions committed in `49769de` before the run). The run covers 20,000 sittings and 171,170 questions. Their unknown plays resolved as 1,315 same name, 52,985 artist and 47,803 unknown. 82,220 questions had a stand-in in their history, and 32,346 came straight after an unknown play. Hit@20, with the difference from "drop" and its 95% interval:
 
      | Rule | Markov | Transformer | Blend |
      |---|---|---|---|
@@ -206,7 +206,7 @@ This is a new task with a larger answer space, so its numbers are reported separ
      3. **Between 25% and 32% of the hybrid's hits fall outside the 100,000.** Validation gives 30.8% (28.6% to 32.9%). Validation's per-band hit rates applied to the test sample's answer mix (59.9% / 22.2% / 17.9%, step 6; validation's is 57.1% / 24.0% / 18.8%) give 28.3%, so the range is moved down.
      4. **On MRR the hybrid does not beat Markov:** the paired MRR difference's interval includes 0 or lies below it.
      5. **Beyond the 425,461 the hybrid stays within 0.01 of Markov's hit rate,** and among the top 100,000 it is above Markov.
-   - **Test result: all five predictions held** (`reports/open_hybrid_test.json`; predictions committed in `8b55a1b` before the run). 20,000 sittings, 213,759 questions; Markov alone reproduces step 7's 0.2865 exactly.
+   - **Test result: all five predictions held** (`reports/open_hybrid_test.json`; predictions committed in `ba2e5dd` before the run). 20,000 sittings, 213,759 questions; Markov alone reproduces step 7's 0.2865 exactly.
 
      | System | Hit@20 | MRR@20 |
      |---|---|---|
